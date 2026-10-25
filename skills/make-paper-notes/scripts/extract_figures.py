@@ -122,36 +122,36 @@ def header_bottom(page: fitz.Page) -> float:
     return max((b[3] for b in header_blocks), default=0.0)
 
 
-def caption_labels(fig: int) -> list[str]:
-    """Caption-label variants across paper styles: 'Figure N:', 'Figure N.',
-    'Figure N ', 'Fig. N:', 'Fig. N.'."""
-    return [
-        f"Figure {fig}:", f"Figure {fig}.", f"Figure {fig} ",
-        f"Fig. {fig}:", f"Fig. {fig}.",
-    ]
+def find_caption(doc: fitz.Document, fig: int) -> tuple[int, fitz.Rect] | None:
+    """
+    Page index and label-line rect of the caption for figure `fig`.
 
+    Only lines that *start* with "Figure N" / "Fig. N" qualify. Body text also
+    says "see Figure 3 for…" and sometimes starts a line with "Figure 4 breaks
+    down…", so candidates are ranked: a bold label and a following ':' '.' '|'
+    are what real captions look like. Ties go to the earliest occurrence.
+    """
+    label = re.compile(rf"^(?:Figure|Fig\.)\s*{fig}(?!\d)\s*([:.|])?")
+    best: tuple[int, int, fitz.Rect] | None = None   # (score, page, line rect)
 
-def find_figure_page(doc: fitz.Document, fig: int) -> int | None:
-    variants = caption_labels(fig)
     for idx, page in enumerate(doc):
-        t = page.get_text()
-        if any(v in t for v in variants):
-            return idx
-    return None
+        for block in page.get_text("dict")["blocks"]:
+            for line in block.get("lines", []):
+                spans = line["spans"]
+                m = label.match("".join(s["text"] for s in spans).lstrip())
+                if not m:
+                    continue
+                first = next(s for s in spans if s["text"].strip())
+                bold = bool(first["flags"] & 16) or "bold" in first["font"].lower()
+                score = 2 * bold + bool(m.group(1))
+                if best is None or score > best[0]:
+                    best = (score, idx, fitz.Rect(line["bbox"]))
+
+    return None if best is None else (best[1], best[2])
 
 
-def caption_rect(page: fitz.Page, fig: int) -> fitz.Rect | None:
-    """Bounding rect of the full multi-line caption for figure `fig`."""
-    labels = caption_labels(fig)
-    label_hit = None
-    for label in labels:
-        hits = page.search_for(label)
-        if hits:
-            label_hit = hits[0]
-            break
-    if label_hit is None:
-        return None
-
+def caption_rect(page: fitz.Page, label_hit: fitz.Rect) -> fitz.Rect:
+    """Bounding rect of the full multi-line caption starting at `label_hit`."""
     blocks = sorted(page.get_text("blocks"), key=lambda b: b[1])
     cap_y0 = cap_y1 = label_hit.y0
     cap_x0 = label_hit.x0
@@ -174,12 +174,51 @@ def caption_rect(page: fitz.Page, fig: int) -> fitz.Rect | None:
     return fitz.Rect(cap_x0, cap_y0, cap_x1, cap_y1 + CAPTION_PADDING)
 
 
+def content_rects(page: fitz.Page) -> list[fitz.Rect]:
+    """
+    Everything on the page that can be part of a figure: horizontal text lines,
+    significant images, and drawings.
+
+    Rotated text is skipped (e.g. the vertical "arXiv:XXXX.XXXXXvN [cs.LG] date"
+    watermark on arXiv first pages), as are drawings wider than 70% of the page,
+    which are decorative (horizontal rules, background fills) rather than
+    diagram elements.
+    """
+    rects: list[fitz.Rect] = []
+    page_width = page.rect.width
+
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            dx, dy = line["dir"]
+            if abs(dy) > 0.1 * abs(dx) + 1e-6:
+                continue
+            rects.append(fitz.Rect(line["bbox"]))
+
+    for img in page.get_images(full=True):
+        for r in page.get_image_rects(img[0]):
+            if r.width * r.height >= MIN_IMAGE_AREA:
+                rects.append(r)
+
+    for d in page.get_drawings():
+        r = d["rect"]
+        if r.width < 0.7 * page_width:
+            rects.append(r)
+
+    return rects
+
+
+def content_top(page: fitz.Page, y0: float, y1: float) -> float | None:
+    """Top edge of the highest content that starts inside the band [y0, y1]."""
+    tops = [r.y0 for r in content_rects(page) if y0 <= r.y0 < y1]
+    return min(tops, default=None)
+
+
 def figure_top(page: fitz.Page, cap: fitz.Rect) -> float:
     """
     Y-coordinate of the figure's top edge.
-    Prefers the top of a raster image sitting above the caption;
-    falls back to the gap between the last body-text block and the caption
-    (for vector/mixed figures).
+    Prefers the top of a raster image sitting above the caption. Otherwise
+    (vector/mixed figures) finds where the body text above the caption ends,
+    then tightens to the first content below it.
     """
     hdr = header_bottom(page)
     best = None
@@ -192,6 +231,13 @@ def figure_top(page: fitz.Page, cap: fitz.Rect) -> float:
                     best = r.y0
     if best is not None:
         return best
+
+    # Vector figure: grow upward from the caption through the connected cluster
+    # of drawings. Body text has no drawings, so the cluster stops at the figure
+    # top even when the figure has text labels far above the caption.
+    top = drawing_cluster_top(page, cap, hdr)
+    if top is not None:
+        return max(hdr, top - CONTENT_PADDING)
 
     blocks_above = [
         b for b in page.get_text("blocks")
@@ -210,48 +256,36 @@ def figure_top(page: fitz.Page, cap: fitz.Rect) -> float:
     return hdr
 
 
+def drawing_cluster_top(page: fitz.Page, cap: fitz.Rect, hdr: float, gap: float = 20.0) -> float | None:
+    """
+    Top of the drawings connected (vertically, within `gap`) to the caption and
+    horizontally overlapping it. None if nothing is drawn just above the caption.
+    """
+    rects = [
+        d["rect"] for d in page.get_drawings()
+        if d["rect"].width < 0.7 * page.rect.width
+        and d["rect"].y0 >= hdr and d["rect"].y1 <= cap.y0 + 2
+        and d["rect"].x1 > cap.x0 and d["rect"].x0 < cap.x1
+    ]
+    top = cap.y0
+    grew = True
+    while grew:
+        grew = False
+        for r in rects:
+            if r.y0 < top and r.y1 >= top - gap:
+                top, grew = r.y0, True
+    return None if top >= cap.y0 else top
+
+
 def content_x_bounds(page: fitz.Page, y0: float, y1: float) -> tuple[float, float]:
-    """
-    Tightest horizontal extent of content within the vertical band [y0, y1].
-
-    Includes text blocks, significant images, and drawings — but filters out
-    drawings wider than 70% of the page, which are decorative (horizontal rules,
-    background fills) rather than diagram elements.
-    """
-    xs0: list[float] = []
-    xs1: list[float] = []
-    page_width = page.rect.width
-
-    # Per-line, horizontal text only: skips rotated margin stamps such as the
-    # vertical "arXiv:XXXX.XXXXXvN [cs.LG] date" watermark on arXiv first pages.
-    for block in page.get_text("dict")["blocks"]:
-        for line in block.get("lines", []):
-            dx, dy = line["dir"]
-            if abs(dy) > 0.1 * abs(dx) + 1e-6:
-                continue
-            bx0, by0, bx1, by1 = line["bbox"]
-            if by1 > y0 and by0 < y1:
-                xs0.append(bx0)
-                xs1.append(bx1)
-
-    for img in page.get_images(full=True):
-        for r in page.get_image_rects(img[0]):
-            if r.y1 > y0 and r.y0 < y1 and r.width * r.height >= MIN_IMAGE_AREA:
-                xs0.append(r.x0)
-                xs1.append(r.x1)
-
-    for d in page.get_drawings():
-        r = d["rect"]
-        if r.y1 > y0 and r.y0 < y1 and r.width < 0.7 * page_width:
-            xs0.append(r.x0)
-            xs1.append(r.x1)
-
-    if not xs0:
+    """Tightest horizontal extent of content within the vertical band [y0, y1]."""
+    band = [r for r in content_rects(page) if r.y1 > y0 and r.y0 < y1]
+    if not band:
         return page.rect.x0, page.rect.x1
 
     return (
-        max(page.rect.x0, min(xs0) - CONTENT_PADDING),
-        min(page.rect.x1, max(xs1) + CONTENT_PADDING),
+        max(page.rect.x0, min(r.x0 for r in band) - CONTENT_PADDING),
+        min(page.rect.x1, max(r.x1 for r in band) + CONTENT_PADDING),
     )
 
 
@@ -259,10 +293,10 @@ def content_x_bounds(page: fitz.Page, y0: float, y1: float) -> tuple[float, floa
 
 def extract_figure(
     page: fitz.Page,
-    fig: int,
+    label: fitz.Rect,
     y0_frac: float | None = None,
     y1_frac: float | None = None,
-) -> fitz.Pixmap | None:
+) -> fitz.Pixmap:
     """
     Render the figure region.
 
@@ -280,32 +314,28 @@ def extract_figure(
         top    = h * y0_frac
         bottom = h * y1_frac
 
-        cap = caption_rect(page, fig)
-        if cap is not None and top < cap.y1 <= bottom + 30:
+        cap = caption_rect(page, label)
+        if top < cap.y1 <= bottom + 30:
             # Snap y1 → actual caption bottom
             if cap.y1 < bottom:
                 print(f"  ↕ y1 snapped {bottom / h:.3f} → {cap.y1 / h:.3f} (caption end)")
                 bottom = cap.y1
 
-            # Snap y0 → actual figure top, but only to tighten the hint window.
-            # figure_top() falls back to "first text block on the page" for vector
-            # figures with little gap above the caption, which can land far above
-            # the figure (in the abstract, say); never let it widen past the hint.
-            detected_top = figure_top(page, cap)
-            if detected_top > top + 2:
-                print(f"  ↕ y0 snapped {top / h:.3f} → {detected_top / h:.3f} (figure top)")
-                top = detected_top
-            elif detected_top < top - 2:
-                print(f"  ↕ y0 kept at hint {top / h:.3f} (detected top {detected_top / h:.3f} is above it)")
+            # Snap y0 → first content inside the hint window. This only trims
+            # leading whitespace: it never widens past the hint, and never skips
+            # content inside it (the hint is the caller's judgment of the figure).
+            first = content_top(page, top, cap.y0)
+            if first is not None and first - CONTENT_PADDING > top + 2:
+                snapped = first - CONTENT_PADDING
+                print(f"  ↕ y0 snapped {top / h:.3f} → {snapped / h:.3f} (first content)")
+                top = snapped
 
         x0, x1 = content_x_bounds(page, top, bottom)
         region = fitz.Rect(x0, top, x1, bottom) & page.rect
 
     else:
         # ── Heuristic fallback ─────────────────────────────────────────────
-        cap = caption_rect(page, fig)
-        if cap is None:
-            return None
+        cap = caption_rect(page, label)
         top = figure_top(page, cap)
         fig_x0, fig_x1 = content_x_bounds(page, top, cap.y0)
         x0 = min(fig_x0, cap.x0)
@@ -345,19 +375,17 @@ def process_note(note_path: Path) -> None:
 
         print(f"▸ fig={fig}  →  {filename}")
 
-        page_idx = find_figure_page(doc, fig)
-        if page_idx is None:
+        found = find_caption(doc, fig)
+        if found is None:
             print(f"  ⚠ Figure {fig} not found in PDF — skipping\n")
             continue
+        page_idx, label = found
         y0_frac = float(m["y0"]) if "y0" in m else None
         y1_frac = float(m["y1"]) if "y1" in m else None
         mode = "coords" if y0_frac is not None else "heuristic"
         print(f"  page {page_idx + 1}  [{mode}]")
 
-        pixmap = extract_figure(doc[page_idx], fig, y0_frac, y1_frac)
-        if pixmap is None:
-            print(f"  ⚠ Could not locate caption — skipping\n")
-            continue
+        pixmap = extract_figure(doc[page_idx], label, y0_frac, y1_frac)
 
         out_path = imgs_dir / filename
         pixmap.save(str(out_path))
