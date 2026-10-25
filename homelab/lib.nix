@@ -74,7 +74,7 @@
   in
     {
       name = service.name;
-      url = serviceUrl inventory service;
+      url = serviceUrl inventory service + (dashboard.path or "");
     }
     // lib.optionalAttrs (dashboard ? logo) {logo = dashboard.logo;}
     // lib.optionalAttrs (dashboard ? icon) {icon = dashboard.icon;}

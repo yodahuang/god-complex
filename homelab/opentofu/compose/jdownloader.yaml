@@ -1,0 +1,32 @@
+# JDownloader 2, pinned and managed by OpenTofu as a Synology Container
+# Manager project (see ../synology.tf). Complements the SABnzbd stack: JD2
+# handles filehost links, SABnzbd
+# stays on usenet. Downloads land directly in the Screening folder.
+#
+# The web-auth credentials are NOT in git: they live on the NAS at
+# /volume1/docker/jdownloader/docker-compose.env (WEB_AUTHENTICATION_USERNAME,
+# WEB_AUTHENTICATION_PASSWORD), read relative to this compose file's directory.
+#
+# WEB_AUTHENTICATION_ALLOW_INSECURE is required because Caddy terminates TLS
+# in front of this container and speaks plain HTTP to it; port 5800 is only
+# reachable from the LAN and the browser only ever sees HTTPS via Caddy.
+services:
+  jdownloader:
+    image: jlesage/jdownloader-2:v26.09.1
+    container_name: jdownloader
+    environment:
+      - USER_ID=1031
+      - GROUP_ID=100
+      - UMASK=0022
+      - TZ=America/Los_Angeles
+      - WEB_AUTHENTICATION=1
+      - WEB_AUTHENTICATION_ALLOW_INSECURE=1
+      # Optional MyJDownloader remote control; set in the env file if wanted:
+      # MYJDOWNLOADER_EMAIL, MYJDOWNLOADER_PASSWORD, MYJDOWNLOADER_DEVICE_NAME
+    env_file: docker-compose.env
+    volumes:
+      - /volume1/docker/jdownloader-config:/config
+      - /volume1/homes/yanda/NonSense/Screening:/output
+    ports:
+      - 5800:5800
+    restart: unless-stopped

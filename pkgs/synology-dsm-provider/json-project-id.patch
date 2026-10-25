@@ -1,0 +1,139 @@
+diff --git a/internal/client/container_project.go b/internal/client/container_project.go
+index 46dedf6..8a4b281 100644
+--- a/internal/client/container_project.go
++++ b/internal/client/container_project.go
+@@ -84,7 +84,7 @@ func (c *Client) ListContainerProjects(ctx context.Context) ([]ContainerProject,
+ 
+ func (c *Client) GetContainerProject(ctx context.Context, id string) (*ContainerProject, error) {
+ 	params := url.Values{}
+-	params.Set("id", id)
++	params.Set("id", jsonString(id))
+ 
+ 	data, err := c.DoAPIPost(ctx, "SYNO.Docker.Project", "1", "get", params)
+ 	if err != nil {
+@@ -306,7 +306,7 @@ func (c *Client) DeleteContainerProject(ctx context.Context, id string) error {
+ 	}
+ 
+ 	params := url.Values{}
+-	params.Set("id", id)
++	params.Set("id", jsonString(id))
+ 	params.Set("preserve_content", "true")
+ 	if _, err := c.DoAPIPost(ctx, "SYNO.Docker.Project", "1", "delete", params); err != nil {
+ 		return fmt.Errorf("delete Container Manager project %q: %w", id, err)
+@@ -355,7 +355,7 @@ func (c *Client) createContainerProjectFolder(ctx context.Context, sharePath str
+ 
+ func (c *Client) updateContainerProjectCompose(ctx context.Context, id, composeYAML string) error {
+ 	params := url.Values{}
+-	params.Set("id", id)
++	params.Set("id", jsonString(id))
+ 	params.Set("content", composeYAML)
+ 
+ 	_, err := c.DoAPIPost(WithSlowCall(ctx), "SYNO.Docker.Project", "1", "update", params)
+@@ -383,7 +383,7 @@ const maxProjectDiagnosticLines = 12
+ 
+ func (c *Client) runContainerProjectAction(ctx context.Context, id, action string) error {
+ 	params := url.Values{}
+-	params.Set("id", id)
++	params.Set("id", jsonString(id))
+ 	if _, err := c.DoAPIPost(ctx, "SYNO.Docker.Project", "1", action, params); err != nil {
+ 		// Older Container Manager builds expose lifecycle operations only as
+ 		// newline-delimited streaming methods. Current builds support the direct
+diff --git a/internal/client/container_project_id_encoding_test.go b/internal/client/container_project_id_encoding_test.go
+new file mode 100644
+index 0000000..b7495cf
+--- /dev/null
++++ b/internal/client/container_project_id_encoding_test.go
+@@ -0,0 +1,62 @@
++package client
++
++import (
++	"context"
++	"net/http"
++	"testing"
++)
++
++// DSM interprets Project parameters as JSON values. UUIDs must remain strings,
++// including UUIDs whose initial characters look like numbers/exponents.
++func TestProjectIDEncoding(t *testing.T) {
++	const id = "78654eb4-22db-4290-988e-9b7f48b3a7b5"
++	for _, action := range []string{"get", "update", "build", "start", "stop", "delete"} {
++		t.Run(action, func(t *testing.T) {
++			deleted := false
++			seen := false
++			client, server := newContainerProjectTestClient(t, func(w http.ResponseWriter, r *http.Request) {
++				_, method := containerProjectRequest(r)
++				if got := r.FormValue("id"); got != jsonString(id) {
++					t.Errorf("%s id = %q; want JSON string %q", method, got, jsonString(id))
++					writeContainerProjectError(w, 2104)
++					return
++				}
++				if method == action {
++					seen = true
++				}
++				if method == "delete" {
++					deleted = true
++				}
++				if method == "get" {
++					if deleted {
++						writeContainerProjectError(w, 2104)
++						return
++					}
++					writeContainerProjectResponse(w, map[string]interface{}{
++						"id": id, "name": "jdownloader", "status": "CREATED", "content": "services: {}\n",
++					})
++					return
++				}
++				writeContainerProjectResponse(w, map[string]interface{}{})
++			})
++			defer server.Close()
++			var err error
++			switch action {
++			case "get":
++				_, err = client.GetContainerProject(context.Background(), id)
++			case "update":
++				err = client.updateContainerProjectCompose(context.Background(), id, "services: {}\n")
++			case "delete":
++				err = client.DeleteContainerProject(context.Background(), id)
++			default:
++				err = client.runContainerProjectAction(context.Background(), id, action)
++			}
++			if err != nil {
++				t.Fatalf("%s failed: %v", action, err)
++			}
++			if !seen {
++				t.Errorf("%s request was not sent", action)
++			}
++		})
++	}
++}
+diff --git a/internal/client/container_project_test.go b/internal/client/container_project_test.go
+index d5ce241..72d9ccc 100644
+--- a/internal/client/container_project_test.go
++++ b/internal/client/container_project_test.go
+@@ -74,7 +74,7 @@ func TestClient_GetContainerProject_FallsBackToShareInfo(t *testing.T) {
+ 		api, method := containerProjectRequest(r)
+ 		switch method {
+ 		case "get":
+-			if api != "SYNO.Docker.Project" || r.FormValue("id") != "project-uuid" {
++			if api != "SYNO.Docker.Project" || r.FormValue("id") != `"project-uuid"` {
+ 				t.Errorf("unexpected get: api=%q id=%q", api, r.FormValue("id"))
+ 			}
+ 			writeContainerProjectResponse(w, map[string]interface{}{
+@@ -164,7 +164,7 @@ func TestClient_CreateContainerProject_UsesDSMSequence(t *testing.T) {
+ 			actions = append(actions, "create")
+ 			writeContainerProjectResponse(w, map[string]interface{}{})
+ 		case api == "SYNO.Docker.Project" && method == "update":
+-			if r.FormValue("id") != "project-uuid" || r.FormValue("content") != compose {
++			if r.FormValue("id") != `"project-uuid"` || r.FormValue("content") != compose {
+ 				t.Errorf("compose update must be raw form content: id=%q content=%q", r.FormValue("id"), r.FormValue("content"))
+ 			}
+ 			storedCompose = r.FormValue("content")
+@@ -402,7 +402,7 @@ func TestClient_DeleteContainerProject_PreservesContent(t *testing.T) {
+ 			}
+ 			writeContainerProjectResponse(w, map[string]interface{}{"id": "project-uuid", "name": "app", "content": "services: {}", "status": "STOPPED"})
+ 		case "delete":
+-			if r.FormValue("id") != "project-uuid" || r.FormValue("preserve_content") != "true" {
++			if r.FormValue("id") != `"project-uuid"` || r.FormValue("preserve_content") != "true" {
+ 				t.Errorf("unsafe delete params: %v", r.Form)
+ 			}
+ 			exists = false

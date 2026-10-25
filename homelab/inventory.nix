@@ -135,6 +135,7 @@
         category = "Misc";
         icon = "fas fa-globe";
         subtitle = "Upload and manage family sites";
+        path = "/admin/";
       };
     }
     {
@@ -342,6 +343,18 @@
       };
     }
     {
+      id = "jdownloader";
+      name = "JDownloader";
+      node = "nas";
+      port = 5800;
+      caddy = {kind = "reverseProxy";};
+      dashboard = {
+        category = "Misc";
+        icon = "fas fa-download";
+        subtitle = "Filehost downloads";
+      };
+    }
+    {
       id = "power";
       name = "Power";
       node = "nas";
@@ -388,6 +401,7 @@
           "paperless"
           "octoprint"
           "sabnzbd"
+          "jdownloader"
           "chocolate"
           "pixiv"
           "pages"

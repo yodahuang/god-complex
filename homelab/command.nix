@@ -6,6 +6,15 @@
   synologyEnvPath,
 }: let
   manifest = pkgs.writeText "homelab-manifest.json" (builtins.toJSON desiredManifest);
+  dsmProvider = pkgs.callPackage ../pkgs/synology-dsm-provider {};
+  providerConfig = pkgs.writeText "homelab-tofu.tfrc" ''
+    provider_installation {
+      dev_overrides {
+        "registry.terraform.io/batonogov/synology-dsm" = "${dsmProvider}/bin"
+      }
+      direct {}
+    }
+  '';
 
   app = pkgs.writeShellApplication {
     name = "homelab";
@@ -27,6 +36,9 @@
       export UNIFI_API_KEY_FILE="''${unifi_api_key_file}"
       export CLOUDFLARE_ENV_FILE="''${cloudflare_env_file}"
       export SYNOLOGY_ENV_FILE="''${synology_env_file}"
+      # Scope the pinned, patched provider to homelab; leave global tofu config
+      # and the registry provider cache untouched.
+      export TF_CLI_CONFIG_FILE=${providerConfig}
       exec ${./scripts/homelab} "$@"
     '';
   };

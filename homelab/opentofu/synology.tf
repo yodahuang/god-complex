@@ -90,3 +90,14 @@ resource "dsm_container_project" "paperless" {
   delete_on_destroy = false
   compose_yaml      = file("${path.module}/compose/paperless.yaml")
 }
+
+# JDownloader 2 complements SABnzbd; output goes into the existing Screening
+# folder. Web-auth credentials stay in the NAS-side docker-compose.env.
+# Project IDs are JSON-encoded by the patched provider in pkgs/synology-dsm-provider.
+resource "dsm_container_project" "jdownloader" {
+  name              = "jdownloader"
+  share_path        = "/docker/jdownloader"
+  running           = true
+  delete_on_destroy = false
+  compose_yaml      = file("${path.module}/compose/jdownloader.yaml")
+}
