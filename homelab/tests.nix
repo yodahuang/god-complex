@@ -57,6 +57,8 @@ in {
   all = assert (homelab.serviceUrl validated (homelab.serviceById validated).notifiarr == "https://notifiarr.int.yanda.rocks");
   assert (validated.meta.publicZone == "yanda.rocks");
   assert (homelab.backendTarget validated (homelab.serviceById validated).notifiarr == "192.168.1.168");
+  assert (homelab.backendTarget validated (homelab.serviceById validated).reservoir == "100.93.41.121");
+  assert (homelab.caddyHostnames validated (homelab.serviceById validated).metacubexd == "https://metacubexd.int.yanda.rocks");
   assert (builtins.length (homelab.localDnsRecords validated) == 1);
   assert ((builtins.head (homelab.localDnsRecords validated)).hostname == "*.int.yanda.rocks");
   assert ((builtins.head (homelab.localDnsRecords validated)).targetNode == "earl_grey");

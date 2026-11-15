@@ -122,7 +122,16 @@
       backend = homelab.backendTarget validatedInventory service;
       upstream = "${backend}:${toString service.port}";
     in
-      if service.caddy.setHostToBackend or false
+      if service.caddy ? clashApiPort
+      then ''
+        handle_path /clash-api/* {
+          reverse_proxy ${backend}:${toString service.caddy.clashApiPort}
+        }
+        handle {
+          reverse_proxy ${upstream}
+        }
+      ''
+      else if service.caddy.setHostToBackend or false
       then ''
         reverse_proxy ${upstream} {
           header_up Host ${backend}
@@ -131,6 +140,14 @@
       else ''
         reverse_proxy ${upstream}
       '';
+
+  privateConfig = contents: ''
+    route {
+      @outside not remote_ip ${validatedInventory.networks.home.cidr} 100.64.0.0/10 fd7a:115c:a1e0::/48 127.0.0.1 ::1
+      respond @outside 403
+      ${contents}
+    }
+  '';
 
   # A Nix-built bundle can replace the Dufs-managed directory for a static
   # site. The override is keyed by service ID and must be a store path.
@@ -143,7 +160,10 @@
         name = homelab.caddyHostnames validatedInventory service;
         value = {
           logFormat = "output file ${config.services.caddy.logDir}/access-${service.id}.log";
-          extraConfig = extraConfig service;
+          extraConfig =
+            if service.caddy.private or false
+            then privateConfig (extraConfig service)
+            else extraConfig service;
         };
       })
       services);

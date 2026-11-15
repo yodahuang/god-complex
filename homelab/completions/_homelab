@@ -6,6 +6,7 @@ _homelab() {
     'plan:Show pending OpenTofu changes'
     'apply:Apply OpenTofu changes'
     'import:Import an existing object into state'
+    'reservoir:Manage Reservoir DSM projects'
     'bump:Update pinned image tags'
     'manifest:Print the homelab manifest JSON'
     'help:Show help'
@@ -17,6 +18,11 @@ _homelab() {
   fi
 
   case "${words[2]}" in
+    reservoir)
+      if (( CURRENT == 3 )); then
+        _values 'Reservoir command' plan apply import help
+      fi
+      ;;
     bump)
       _arguments '--dry-run[Show what would change without writing]'
       ;;

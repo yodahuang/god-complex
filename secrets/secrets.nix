@@ -9,6 +9,7 @@ in {
   "wanderlog-cookie.age".publicKeys = [yanda];
   "unifi-api-key.age".publicKeys = [yanda];
   "synology.age".publicKeys = [yanda];
+  "reservoir-dsm.age".publicKeys = [yanda];
   "rigplane-agent-token.age".publicKeys = [yanda rig];
   "rigplane-client-token.age".publicKeys = [yanda rig];
 }

@@ -12,6 +12,7 @@ Commands:
   plan                Show pending changes (read-only)
   apply               Apply changes (asks for confirmation)
   import <addr> <id>  Adopt an existing object into OpenTofu state
+  reservoir <cmd>     Manage Reservoir's DSM projects (plan, apply, import)
   bump [--dry-run]    Update pinned image tags in compose/*.yaml
   manifest            Print the generated homelab manifest JSON
   help                Show this help
@@ -24,6 +25,7 @@ Examples:
   homelab plan
   homelab apply
   homelab import 'dsm_container_project.radarr' radarr
+  homelab reservoir plan
   homelab bump --dry-run
 EOF
 }
@@ -57,6 +59,22 @@ fi
 command="${1:-help}"
 if [ "$#" -gt 0 ]; then
   shift
+fi
+
+unset HOMELAB_TOFU_TARGET
+if [[ "${command}" == reservoir ]]; then
+  export HOMELAB_TOFU_TARGET=reservoir
+  export HOMELAB_TOFU_MODULE="${HOMELAB_TOFU_MODULE}/reservoir"
+  command="${1:-help}"
+  case "${command}" in
+    plan|apply|import) shift ;;
+    help|--help|-h)
+      printf '%s\n' 'Usage: homelab reservoir <plan|apply|import> [args]'
+      exit 0 ;;
+    *)
+      printf 'homelab reservoir: unknown command: %s\n' "${command}" >&2
+      exit 64 ;;
+  esac
 fi
 
 case "${command}" in

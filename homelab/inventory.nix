@@ -65,6 +65,15 @@
         selector = "dumpster";
       };
     };
+    reservoir = {
+      displayName = "Reservoir";
+      lan = null;
+      tailscale = {
+        enabled = true;
+        selector = "Reservoir";
+        ipv4 = "100.93.41.121";
+      };
+    };
     octo = {
       displayName = "OctoPrint";
       lan = {
@@ -295,6 +304,37 @@
       };
     }
     {
+      id = "reservoir";
+      name = "Reservoir DSM";
+      node = "reservoir";
+      port = 5000;
+      caddy = {
+        kind = "reverseProxy";
+        private = true;
+      };
+      dashboard = {
+        category = "Misc";
+        logo = "assets/homer-icons/png/synology.png";
+        subtitle = "Synology NAS in China";
+      };
+    }
+    {
+      id = "metacubexd";
+      name = "MetaCubeXD";
+      node = "reservoir";
+      port = 18080;
+      caddy = {
+        kind = "reverseProxy";
+        private = true;
+        clashApiPort = 19090;
+      };
+      dashboard = {
+        category = "Misc";
+        icon = "fas fa-network-wired";
+        subtitle = "Reservoir's Mihomo dashboard";
+      };
+    }
+    {
       id = "notifiarr";
       name = "Notifiarr";
       node = "nas";
@@ -397,6 +437,8 @@
         icon = "fas fa-dumpster";
         serviceIds = [
           "nas"
+          "reservoir"
+          "metacubexd"
           "notifiarr"
           "paperless"
           "octoprint"

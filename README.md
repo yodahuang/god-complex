@@ -120,6 +120,12 @@ homelab apply               # Container Manager rebuilds the project
 Note that a compose change stops and restarts the **whole** project, so a
 one-image bump briefly restarts every service in it.
 
+### Synology NAS (Reservoir)
+
+Use `homelab reservoir plan` and `homelab reservoir apply` for the DS420+ in
+China. See [Reservoir setup](homelab/opentofu/reservoir/README.md) for DSM
+credentials and the Mihomo proxy used by services on that NAS.
+
 ## Setting this up a a fresh Nix machine
 
 ## Git Hooks

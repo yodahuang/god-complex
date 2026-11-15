@@ -2,6 +2,7 @@
 set -euo pipefail
 
 operation="${HOMELAB_TOFU_OPERATION:-}"
+target="${HOMELAB_TOFU_TARGET:-}"
 case "${operation}" in
   plan|apply|import)
     ;;
@@ -12,7 +13,10 @@ case "${operation}" in
 esac
 
 if [[ $# -gt 0 && "${1}" == "--help" ]]; then
-  if [[ "${operation}" == "import" ]]; then
+  if [[ "${target}" == reservoir ]]; then
+    printf 'Usage: homelab reservoir %s [OpenTofu options]\n' "${operation}"
+    printf '%s\n' 'Uses the Reservoir agenix login. Set RESERVOIR_DSM_ENV_FILE to override it.'
+  elif [[ "${operation}" == "import" ]]; then
     cat <<'EOF'
 Usage: homelab import <OUTPUT ADDRESS> <RESOURCE ID>
 
@@ -47,41 +51,49 @@ EOF
   exit 0
 fi
 
-: "${HOMELAB_MANIFEST_FILE:?HOMELAB_MANIFEST_FILE must point to the Nix manifest}"
 : "${HOMELAB_TOFU_MODULE:?HOMELAB_TOFU_MODULE must point to the OpenTofu module}"
-: "${UNIFI_API_KEY_FILE:?UNIFI_API_KEY_FILE must point to the agenix secret}"
-: "${CLOUDFLARE_ENV_FILE:?CLOUDFLARE_ENV_FILE must point to the agenix environment file}"
-: "${SYNOLOGY_ENV_FILE:?SYNOLOGY_ENV_FILE must point to the agenix environment file}"
 
 umask 077
 state_dir="${HOMELAB_TOFU_STATE_DIR:-${XDG_STATE_HOME:-${HOME}/.local/state}/homelab-tofu}"
-mkdir -p "${state_dir}"
 
-manifest_json="$(<"${HOMELAB_MANIFEST_FILE}")"
-export TF_VAR_manifest_json="${manifest_json}"
-unifi_api_key="$(<"${UNIFI_API_KEY_FILE}")"
-export UNIFI_API_KEY="${unifi_api_key}"
+if [[ "${target}" == reservoir ]]; then
+  : "${RESERVOIR_DSM_ENV_FILE:?RESERVOIR_DSM_ENV_FILE must point to the Reservoir DSM credentials}"
+  dsm_env_file="${RESERVOIR_DSM_ENV_FILE}"
+  state_dir="${state_dir}/reservoir"
+else
+  : "${HOMELAB_MANIFEST_FILE:?HOMELAB_MANIFEST_FILE must point to the Nix manifest}"
+  : "${UNIFI_API_KEY_FILE:?UNIFI_API_KEY_FILE must point to the agenix secret}"
+  : "${CLOUDFLARE_ENV_FILE:?CLOUDFLARE_ENV_FILE must point to the agenix environment file}"
+  : "${SYNOLOGY_ENV_FILE:?SYNOLOGY_ENV_FILE must point to the agenix environment file}"
+  dsm_env_file="${SYNOLOGY_ENV_FILE}"
 
-# The existing agenix file is an EnvironmentFile used by Caddy.
-# shellcheck disable=SC1090
-source "${CLOUDFLARE_ENV_FILE}"
-export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:-${CF_API_TOKEN:-}}"
-: "${CLOUDFLARE_API_TOKEN:?CF_API_TOKEN must be present in the Cloudflare agenix file}"
+  manifest_json="$(<"${HOMELAB_MANIFEST_FILE}")"
+  export TF_VAR_manifest_json="${manifest_json}"
+  unifi_api_key="$(<"${UNIFI_API_KEY_FILE}")"
+  export UNIFI_API_KEY="${unifi_api_key}"
 
-# DSM credentials for the batonogov/synology-dsm provider. Export the whole
-# EnvironmentFile (SYNOLOGY_DSM_USERNAME, SYNOLOGY_DSM_PASSWORD). The host is
-# derived from the inventory manifest, not the secret.
+  # The existing agenix file is an EnvironmentFile used by Caddy.
+  # shellcheck disable=SC1090
+  source "${CLOUDFLARE_ENV_FILE}"
+  export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:-${CF_API_TOKEN:-}}"
+  : "${CLOUDFLARE_API_TOKEN:?CF_API_TOKEN must be present in the Cloudflare agenix file}"
+fi
+
+# Read credentials from the selected host's file, even if these variables
+# were already exported by the caller.
+unset SYNOLOGY_DSM_USERNAME SYNOLOGY_DSM_PASSWORD
 set -a
 # shellcheck disable=SC1090
-source "${SYNOLOGY_ENV_FILE}"
+source "${dsm_env_file}"
 set +a
-: "${SYNOLOGY_DSM_USERNAME:?SYNOLOGY_DSM_USERNAME must be present in the Synology agenix file}"
-: "${SYNOLOGY_DSM_PASSWORD:?SYNOLOGY_DSM_PASSWORD must be present in the Synology agenix file}"
+: "${SYNOLOGY_DSM_USERNAME:?SYNOLOGY_DSM_USERNAME must be present in the selected DSM credentials file}"
+: "${SYNOLOGY_DSM_PASSWORD:?SYNOLOGY_DSM_PASSWORD must be present in the selected DSM credentials file}"
 
 # The provider schema marks these required, so feed them through variables.
 export TF_VAR_dsm_username="${SYNOLOGY_DSM_USERNAME}"
 export TF_VAR_dsm_password="${SYNOLOGY_DSM_PASSWORD}"
 
+mkdir -p "${state_dir}"
 export TF_DATA_DIR="${state_dir}/tofu-data"
 
 tofu -chdir="${HOMELAB_TOFU_MODULE}" init \

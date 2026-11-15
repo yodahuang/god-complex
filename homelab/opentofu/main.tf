@@ -8,7 +8,7 @@ locals {
 
   reserved_nodes = {
     for node in local.manifest.nodes : node.id => node
-    if node.lan.reservationMac != null
+    if try(node.lan.reservationMac, null) != null
   }
 
   local_dns_records = {

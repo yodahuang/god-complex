@@ -45,12 +45,19 @@
 
   serviceUrl = inventory: service: "https://${service.id}.${inventory.meta.publicDomain}";
 
-  caddyHostnames = inventory: service: "http://${service.id}.${inventory.meta.localDomain}, ${service.id}.${inventory.meta.publicDomain}";
+  caddyHostnames = inventory: service:
+    if service.caddy.private or false
+    then serviceUrl inventory service
+    else "http://${service.id}.${inventory.meta.localDomain}, ${service.id}.${inventory.meta.publicDomain}";
 
-  backendTarget = inventory: service:
+  backendTarget = inventory: service: let
+    node = inventory.nodes.${service.node};
+  in
     if service.node == inventory.meta.ingressNode
     then "127.0.0.1"
-    else inventory.nodes.${service.node}.lan.desiredIPv4;
+    else if node.lan != null
+    then node.lan.desiredIPv4
+    else node.tailscale.ipv4;
 
   localDnsRecords = inventory: [
     {
@@ -83,8 +90,9 @@
   validate = inventory: let
     nodeIds = lib.attrNames inventory.nodes;
     serviceIds = map (service: service.id) inventory.services;
-    nodeIps = map (nodeId: inventory.nodes.${nodeId}.lan.desiredIPv4) nodeIds;
-    nodeMacs = lib.filter (mac: mac != null) (map (nodeId: inventory.nodes.${nodeId}.lan.reservationMac) nodeIds);
+    lanNodes = lib.filter (node: node.lan != null) (lib.attrValues inventory.nodes);
+    nodeIps = map (node: node.lan.desiredIPv4) lanNodes;
+    nodeMacs = lib.filter (mac: mac != null) (map (node: node.lan.reservationMac) lanNodes);
     ingressNode = inventory.nodes.${inventory.meta.ingressNode} or null;
     serviceMap = serviceById inventory;
     networkIds = lib.attrNames inventory.networks;
@@ -96,10 +104,15 @@
           networkName = node.lan.network;
           network = inventory.networks.${networkName} or null;
         in
-          (lib.optional (network == null) "node '${nodeId}' references unknown network '${networkName}'")
-          ++ (lib.optional (!validIPv4 node.lan.desiredIPv4) "node '${nodeId}' has invalid LAN IPv4 '${node.lan.desiredIPv4}'")
-          ++ (lib.optional (network != null && !same24Network node.lan.desiredIPv4 network.cidr) "node '${nodeId}' is outside network '${networkName}' (${network.cidr})")
-          ++ (lib.optional (!validMac node.lan.reservationMac) "node '${nodeId}' has invalid reservation MAC '${toString node.lan.reservationMac}'")
+          (
+            if node.lan != null
+            then
+              (lib.optional (network == null) "node '${nodeId}' references unknown network '${networkName}'")
+              ++ (lib.optional (!validIPv4 node.lan.desiredIPv4) "node '${nodeId}' has invalid LAN IPv4 '${node.lan.desiredIPv4}'")
+              ++ (lib.optional (network != null && !same24Network node.lan.desiredIPv4 network.cidr) "node '${nodeId}' is outside network '${networkName}' (${network.cidr})")
+              ++ (lib.optional (!validMac node.lan.reservationMac) "node '${nodeId}' has invalid reservation MAC '${toString node.lan.reservationMac}'")
+            else lib.optional (!node.tailscale.enabled || !(node.tailscale ? ipv4) || !(validIPv4 node.tailscale.ipv4)) "node '${nodeId}' without a LAN address needs a valid Tailscale IPv4 address"
+          )
           ++ (lib.optional (node.tailscale.enabled && !(node.tailscale ? selector)) "Tailscale-enabled node '${nodeId}' is missing a selector")
       )
       nodeIds);
@@ -148,7 +161,7 @@
 
     errors =
       (lib.optional (!(builtins.hasAttr inventory.meta.ingressNode inventory.nodes)) "ingress node '${inventory.meta.ingressNode}' does not exist")
-      ++ (lib.optional (ingressNode != null && ingressNode.lan.reservationMac == null) "ingress node '${inventory.meta.ingressNode}' must have a reservation MAC")
+      ++ (lib.optional (ingressNode != null && (ingressNode.lan == null || ingressNode.lan.reservationMac == null)) "ingress node '${inventory.meta.ingressNode}' must have a reservation MAC")
       ++ (lib.optional (match "^[a-z0-9.-]+$" inventory.meta.localDomain == null) "invalid local domain '${inventory.meta.localDomain}'")
       ++ (lib.optional (match "^[a-z0-9.-]+$" inventory.meta.publicDomain == null) "invalid public domain '${inventory.meta.publicDomain}'")
       ++ (lib.concatLists (map (
@@ -178,10 +191,12 @@
         inherit id;
         displayName = node.displayName;
         lan = node.lan;
-        tailscale = {
-          enabled = node.tailscale.enabled;
-          selector = node.tailscale.selector or null;
-        };
+        tailscale =
+          {
+            enabled = node.tailscale.enabled;
+            selector = node.tailscale.selector or null;
+          }
+          // lib.optionalAttrs (node.tailscale ? ipv4) {inherit (node.tailscale) ipv4;};
       })
       inventory.nodes;
     services =

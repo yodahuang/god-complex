@@ -80,6 +80,7 @@
     apiKeyPath = config.age.secrets."unifi-api-key".path;
     cloudflareEnvPath = config.age.secrets.cloudflare.path;
     synologyEnvPath = config.age.secrets.synology.path;
+    reservoirDsmEnvPath = config.age.secrets."reservoir-dsm".path;
   };
   agent-skills = {
     hey = hey-cli.src + "/skills/hey";
@@ -158,6 +159,7 @@ in {
       "unifi-api-key".file = ./secrets/unifi-api-key.age;
       cloudflare.file = ./secrets/cloudflare.age;
       synology.file = ./secrets/synology.age;
+      "reservoir-dsm".file = ./secrets/reservoir-dsm.age;
     };
   };
 
@@ -326,6 +328,16 @@ in {
         User = "yanda-admin";
         ForwardAgent = true;
       };
+      "reservoir" =
+        {
+          HostName = "100.93.41.121";
+          User = "yanda-admin";
+        }
+        // lib.optionalAttrs is_darwin {
+          IdentityFile = "~/.ssh/id_manjaro_ed25519";
+          IdentityAgent = "none";
+          IdentitiesOnly = true;
+        };
       "rig" = {
         HostName = ips.rig;
         User = "yanda";

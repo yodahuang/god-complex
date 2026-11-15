@@ -4,6 +4,7 @@
   apiKeyPath,
   cloudflareEnvPath,
   synologyEnvPath,
+  reservoirDsmEnvPath,
 }: let
   manifest = pkgs.writeText "homelab-manifest.json" (builtins.toJSON desiredManifest);
   dsmProvider = pkgs.callPackage ../pkgs/synology-dsm-provider {};
@@ -25,6 +26,7 @@
       unifi_api_key_file=${apiKeyPath}
       cloudflare_env_file=${cloudflareEnvPath}
       synology_env_file=${synologyEnvPath}
+      reservoir_dsm_env_file=${reservoirDsmEnvPath}
       export HOMELAB_MANIFEST_FILE=${manifest}
       # A pure-flake build copies this tree into the read-only store, so .tf and
       # compose edits need a re-switch before OpenTofu reads them. `homelab
@@ -36,6 +38,7 @@
       export UNIFI_API_KEY_FILE="''${unifi_api_key_file}"
       export CLOUDFLARE_ENV_FILE="''${cloudflare_env_file}"
       export SYNOLOGY_ENV_FILE="''${synology_env_file}"
+      export RESERVOIR_DSM_ENV_FILE="''${RESERVOIR_DSM_ENV_FILE:-$reservoir_dsm_env_file}"
       # Scope the pinned, patched provider to homelab; leave global tofu config
       # and the registry provider cache untouched.
       export TF_CLI_CONFIG_FILE=${providerConfig}

@@ -1,0 +1,26 @@
+services:
+  mihomo:
+    # The all-in-one server bundles the dashboard and the Mihomo kernel.
+    image: ghcr.dockerproxy.net/metacubex/metacubexd-server:v1.274.6@sha256:77ea4ad4b6436d7ffdda2375663cac7e55e87751d8d2dd050817f9726552e1bc
+    restart: unless-stopped
+    env_file:
+      - /var/services/homes/yanda-admin/.config/mihomo/web.env
+    environment:
+      DEFAULT_BACKEND_URL: https://metacubexd.int.yanda.rocks/clash-api
+    ports:
+      - "127.0.0.1:18080:8080/tcp"
+      - "127.0.0.1:19090:9090/tcp"
+      - "100.93.41.121:18080:8080/tcp"
+      - "100.93.41.121:19090:9090/tcp"
+      - "127.0.0.1:7890:7890/tcp"
+    networks:
+      - proxy
+    volumes:
+      - metacubexd-data:/data
+
+volumes:
+  metacubexd-data:
+
+networks:
+  proxy:
+    name: reservoir-proxy
