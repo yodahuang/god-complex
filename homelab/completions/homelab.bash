@@ -2,7 +2,7 @@
 _homelab() {
   local cur commands addresses
   cur="${COMP_WORDS[COMP_CWORD]}"
-  commands="plan apply import reservoir bump manifest help"
+  commands="plan apply import reservoir tv bump manifest help"
 
   if [ "${COMP_CWORD}" -eq 1 ]; then
     COMPREPLY=($(compgen -W "${commands}" -- "${cur}"))
@@ -13,6 +13,11 @@ _homelab() {
     reservoir)
       if [ "${COMP_CWORD}" -eq 2 ]; then
         COMPREPLY=($(compgen -W "plan apply import help" -- "${cur}"))
+      fi
+      ;;
+    tv)
+      if [ "${COMP_CWORD}" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "status deploy" -- "${cur}"))
       fi
       ;;
     bump)

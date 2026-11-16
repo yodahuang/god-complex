@@ -4,6 +4,21 @@ Reservoir is a Synology DS420+ in China. `homelab reservoir plan` and `homelab r
 
 Use `ssh reservoir` after activating the Home Manager configuration. On the Mac, the alias uses `~/.ssh/id_manjaro_ed25519` directly. Before activating, use `ssh -i ~/.ssh/id_manjaro_ed25519 -o IdentityAgent=none -o IdentitiesOnly=yes yanda-admin@100.93.41.121`.
 
+## Chromecast with Google TV
+
+The Chromecast is named Green Mirror (`green-mirror`) in the homelab inventory. After the `reservoir` SSH alias is active, run from the checkout:
+
+```bash
+homelab tv green-mirror deploy
+homelab tv green-mirror status
+```
+
+`deploy` downloads the pinned Google Android SDK Platform-Tools release and checks its archive against the checksum from Google's SDK repository index. It extracts the Linux `adb` executable and uploads it over SSH. Reservoir runs `adb version` on the staged copy before replacing `~/.local/libexec/homelab/adb`. To update ADB, change the Platform-Tools version and checksum in `homelab/scripts/homelab` and run `deploy` again.
+
+`status` runs ADB directly on Reservoir, discovers the TV's current IP and debugging port, and prints its hardware serial. It uses the SSH user's existing `~/.android` pairing keys across updates. The TV must have Wireless debugging enabled and trust that key. Set `HOMELAB_TV_SERIAL` to the hardware serial to select this TV if multiple Chromecast 4K devices respond.
+
+If mDNS discovery is empty, wake the TV and open **Settings → System → Developer options → Wireless debugging**. Take the IP address and port from the main Wireless debugging screen and pass it as the final argument to `homelab tv green-mirror status`. The separate pairing dialog shows a different port.
+
 ## Import a subscription
 
 Open [MetaCubeXD](https://metacubexd.int.yanda.rocks) from the home LAN or tailnet. [Reservoir DSM](https://reservoir.int.yanda.rocks) and MetaCubeXD are both listed under Misc on [Homer](https://my.int.yanda.rocks).

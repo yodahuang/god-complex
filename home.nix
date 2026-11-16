@@ -330,7 +330,7 @@ in {
       };
       "reservoir" =
         {
-          HostName = "100.93.41.121";
+          HostName = homelabInventory.nodes.reservoir.tailscale.ipv4;
           User = "yanda-admin";
         }
         // lib.optionalAttrs is_darwin {

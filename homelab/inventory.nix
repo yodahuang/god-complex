@@ -110,6 +110,11 @@
     };
   };
 
+  tvs.green-mirror = {
+    adbHost = "reservoir";
+    model = "sabrina";
+  };
+
   # Services are defined once.  Caddy and Homer derive their hostnames and
   # URLs from this list, so a backend host/IP is never repeated in either UI
   # configuration.

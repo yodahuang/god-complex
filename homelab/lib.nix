@@ -182,6 +182,7 @@
     version = 1;
     meta = inventory.meta;
     networks = inventory.networks;
+    tvs = inventory.tvs;
     dns = {
       local = localDnsRecords inventory;
       public = publicDnsIntent inventory;

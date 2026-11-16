@@ -13,6 +13,7 @@ Commands:
   apply               Apply changes (asks for confirmation)
   import <addr> <id>  Adopt an existing object into OpenTofu state
   reservoir <cmd>     Manage Reservoir's DSM projects (plan, apply, import)
+  tv <name> <cmd>     Manage a named Chromecast (status, deploy)
   bump [--dry-run]    Update pinned image tags in compose/*.yaml
   manifest            Print the generated homelab manifest JSON
   help                Show this help
@@ -26,8 +27,172 @@ Examples:
   homelab apply
   homelab import 'dsm_container_project.radarr' radarr
   homelab reservoir plan
+  homelab tv green-mirror status
   homelab bump --dry-run
 EOF
+}
+
+tv_deploy_adb() (
+  set -euo pipefail
+  local payload size
+  payload=$(mktemp)
+  trap 'rm -f "${payload}"' EXIT
+
+  # Linux Platform-Tools stable release and checksum from Google's SDK repository index.
+  python3 - >"${payload}" <<'PYTHON'
+import hashlib
+import io
+import sys
+import urllib.request
+import zipfile
+
+version = "37.0.1"
+expected_sha1 = "477254aa5f903c15cf51001717bdf347fb6b53e0"
+url = f"https://dl.google.com/android/repository/platform-tools_r{version}-linux.zip"
+with urllib.request.urlopen(url, timeout=30) as response:
+    archive = response.read()
+if hashlib.sha1(archive).hexdigest() != expected_sha1:
+    sys.exit(f"Platform-Tools {version} archive checksum mismatch")
+with zipfile.ZipFile(io.BytesIO(archive)) as sdk:
+    sys.stdout.buffer.write(sdk.read("platform-tools/adb"))
+PYTHON
+
+  size=$(wc -c <"${payload}")
+  ssh "$@" "expected_size=$((size))
+$(cat <<'REMOTE'
+set -eu
+install_dir="$HOME/.local/libexec/homelab"
+mkdir -p "$install_dir"
+candidate=$(mktemp "$install_dir/adb.XXXXXX")
+trap 'rm -f "$candidate"' 0
+cat >"$candidate"
+if [ "$(wc -c <"$candidate")" -ne "$expected_size" ]; then
+  printf '%s\n' 'Incomplete ADB upload.' >&2
+  exit 1
+fi
+chmod 700 "$candidate"
+"$candidate" version
+mv -f "$candidate" "$install_dir/adb"
+REMOTE
+)" <"${payload}"
+)
+
+tv_command() {
+  local name="${1:-}" operation="${2:-}" address="${3:-}"
+  local serial="${HOMELAB_TV_SERIAL:-}" target host model hostname
+  local -a ssh_options=(-T -o BatchMode=yes -o ConnectTimeout=8)
+
+  if [[ ! "${name}" =~ ^[a-z0-9-]+$ ]] ||
+    [[ "${operation}" != status && "${operation}" != deploy ]] ||
+    [[ "$#" -gt 3 || ( "$#" == 3 && "${operation}" != status ) ]]; then
+    printf '%s\n' 'Usage: homelab tv <name> deploy | homelab tv <name> status [IPv4:port]' >&2
+    return 64
+  fi
+  if [[ "$#" == 3 && ! "${address}" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$ ]]; then
+    printf '%s\n' 'Use the IPv4 address and port shown on the TV’s Wireless debugging screen.' >&2
+    return 64
+  fi
+  if [[ "${serial}" == *[!A-Za-z0-9._-]* ]]; then
+    printf '%s\n' 'HOMELAB_TV_SERIAL must be an Android hardware serial.' >&2
+    return 64
+  fi
+
+  if [[ -n "${HOMELAB_REPO:-}" ]]; then
+    target=$(nix eval --json --file "${HOMELAB_REPO}/homelab/inventory.nix" tvs)
+  else
+    target=$(python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]))["tvs"]))' "${HOMELAB_MANIFEST_FILE}")
+  fi
+  target=$(python3 -c '
+import json, sys
+name = sys.argv[1]
+tv = json.load(sys.stdin).get(name)
+if tv is None:
+    sys.exit(f"Unknown TV: {name}")
+print(tv["adbHost"], tv["model"])
+' "${name}" <<<"${target}") || return
+  read -r host model <<<"${target}"
+  hostname=$(ssh -G -T "${host}" | awk '$1 == "hostname" { print $2 }')
+  if [[ "${hostname}" == "${host}" ]]; then
+    printf 'SSH alias %s is missing. Activate the current Home Manager configuration first.\n' "${host}" >&2
+    return 1
+  fi
+
+  if [[ "${operation}" == deploy ]]; then
+    tv_deploy_adb "${ssh_options[@]}" "${host}"
+    return
+  fi
+
+  ssh "${ssh_options[@]}" "${host}" "sh -s -- '${model}' '${serial}' '${address}'" <<'REMOTE'
+set -eu
+
+adb="$HOME/.local/libexec/homelab/adb"
+if [ ! -x "$adb" ]; then
+  printf '%s\n' 'Managed ADB is missing on the NAS. Run the TV deploy command first.' >&2
+  exit 1
+fi
+if [ ! -f "$HOME/.android/adbkey" ]; then
+  printf '%s\n' 'The SSH user has no ADB key at ~/.android/adbkey on the NAS.' >&2
+  exit 1
+fi
+expected_model=$1
+expected_serial=$2
+address=$3
+socket_dir=$(mktemp -d /tmp/homelab-adb.XXXXXX)
+export ADB_SERVER_SOCKET="localfilesystem:$socket_dir/adb.sock"
+export ADB_MDNS=1
+trap '"$adb" kill-server >/dev/null 2>&1 || :; rm -f "$socket_dir/adb.sock"; rmdir "$socket_dir"' 0
+
+"$adb" start-server
+if [ -n "$address" ]; then
+  "$adb" connect "$address"
+  if [ "$("$adb" -s "$address" get-state 2>/dev/null || :)" != device ]; then
+    "$adb" devices -l >&2
+    printf '%s\n' 'No authorized ADB connection. Verify the address, then check the TV’s Paired devices list.' >&2
+    exit 1
+  fi
+  endpoints=$address
+else
+  # The ADB daemon may need a few seconds to populate its mDNS cache.
+  for delay in 2 1 1 1 1 1 1; do
+    sleep "$delay"
+    services=$("$adb" mdns services)
+    endpoints=$(printf '%s\n' "$services" | awk '$2 ~ /^_adb-tls-connect[.]_tcp[.]?$/ && $3 != "" && !seen[$3]++ { print $3 }')
+    [ -n "$endpoints" ] && break
+  done
+  if [ -z "$endpoints" ]; then
+    "$adb" server-status >&2 || :
+    printf '%s\n' "$services" 'No wireless ADB connection service found. Retry status with the IP:port on the TV’s Wireless debugging screen.' >&2
+    exit 1
+  fi
+fi
+
+match=
+while IFS= read -r endpoint; do
+  if [ -z "$address" ]; then
+    "$adb" connect "$endpoint" >/dev/null 2>&1 || continue
+  fi
+  model=$("$adb" -s "$endpoint" shell getprop ro.product.device 2>/dev/null | tr -d '\r')
+  [ "$model" = "$expected_model" ] || continue
+  serial=$("$adb" -s "$endpoint" shell getprop ro.serialno 2>/dev/null | tr -d '\r')
+  [ -n "$serial" ] || continue
+  [ -z "$expected_serial" ] || [ "$serial" = "$expected_serial" ] || continue
+  if [ -n "$match" ] && [ "$serial" != "$matched_serial" ]; then
+    printf '%s\n' 'Multiple Chromecasts responded. Set HOMELAB_TV_SERIAL to select one.' >&2
+    printf 'Responding serials: %s %s\n' "$matched_serial" "$serial" >&2
+    exit 1
+  fi
+  match=$endpoint
+  matched_serial=$serial
+done <<ENDPOINTS
+$endpoints
+ENDPOINTS
+
+if [ -z "$match" ]; then
+  printf '%s\n' 'No matching paired Chromecast responded. Check pairing and HOMELAB_TV_SERIAL.' >&2
+  exit 1
+fi
+printf 'Chromecast (%s) online at %s, serial %s\n' "$expected_model" "$match" "$matched_serial"
+REMOTE
 }
 
 # The packaged HOMELAB_TOFU_MODULE/HOMELAB_COMPOSE_DIR point into the read-only
@@ -63,11 +228,12 @@ fi
 
 unset HOMELAB_TOFU_TARGET
 if [[ "${command}" == reservoir ]]; then
-  export HOMELAB_TOFU_TARGET=reservoir
-  export HOMELAB_TOFU_MODULE="${HOMELAB_TOFU_MODULE}/reservoir"
   command="${1:-help}"
   case "${command}" in
-    plan|apply|import) shift ;;
+    plan|apply|import)
+      export HOMELAB_TOFU_TARGET=reservoir
+      export HOMELAB_TOFU_MODULE="${HOMELAB_TOFU_MODULE}/reservoir"
+      shift ;;
     help|--help|-h)
       printf '%s\n' 'Usage: homelab reservoir <plan|apply|import> [args]'
       exit 0 ;;
@@ -78,6 +244,9 @@ if [[ "${command}" == reservoir ]]; then
 fi
 
 case "${command}" in
+  tv)
+    tv_command "$@"
+    ;;
   plan | apply | import)
     export HOMELAB_TOFU_OPERATION="${command}"
     exec bash "${HOMELAB_TOFU_LAUNCHER}" "$@"

@@ -7,6 +7,7 @@ _homelab() {
     'apply:Apply OpenTofu changes'
     'import:Import an existing object into state'
     'reservoir:Manage Reservoir DSM projects'
+    'tv:Manage a named Chromecast'
     'bump:Update pinned image tags'
     'manifest:Print the homelab manifest JSON'
     'help:Show help'
@@ -21,6 +22,11 @@ _homelab() {
     reservoir)
       if (( CURRENT == 3 )); then
         _values 'Reservoir command' plan apply import help
+      fi
+      ;;
+    tv)
+      if (( CURRENT == 4 )); then
+        _values 'Chromecast command' status deploy
       fi
       ;;
     bump)
