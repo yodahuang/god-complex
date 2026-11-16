@@ -76,16 +76,27 @@
     }
   ];
 
+  # One Homepage service entry. siteMonitor probes the public URL from the
+  # ingress node, so the status dot covers Caddy and the backend together.
+  # `monitorPath` replaces the URL's path for services whose front page needs
+  # a login. `icon` is a dashboard-icons or mdi-* name; `iconPath` uses the
+  # service's own icon, served at that path.
   dashboardItem = inventory: service: let
     dashboard = service.dashboard;
-  in
-    {
-      name = service.name;
-      url = serviceUrl inventory service + (dashboard.path or "");
-    }
-    // lib.optionalAttrs (dashboard ? logo) {logo = dashboard.logo;}
-    // lib.optionalAttrs (dashboard ? icon) {icon = dashboard.icon;}
-    // lib.optionalAttrs (dashboard ? subtitle) {subtitle = dashboard.subtitle;};
+    url = serviceUrl inventory service + (dashboard.path or "");
+  in {
+    ${service.name} =
+      {
+        href = url;
+        siteMonitor =
+          if dashboard ? monitorPath
+          then serviceUrl inventory service + dashboard.monitorPath
+          else url;
+      }
+      // lib.optionalAttrs (dashboard ? icon) {icon = dashboard.icon;}
+      // lib.optionalAttrs (dashboard ? iconPath) {icon = serviceUrl inventory service + dashboard.iconPath;}
+      // lib.optionalAttrs (dashboard ? subtitle) {description = dashboard.subtitle;};
+  };
 
   validate = inventory: let
     nodeIds = lib.attrNames inventory.nodes;

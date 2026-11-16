@@ -43,6 +43,7 @@ let
       "balenaetcher"
       "steam"
       "signal"
+      "telegram"
       "downie"
       "notion"
       "whisky"

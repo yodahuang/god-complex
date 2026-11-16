@@ -9,7 +9,7 @@
   rigplanePackage = pkgs.callPackage (rigplaneSource + "/deploy/nix/rigplane-package.nix") {};
   llamaCpp = pkgs.llama-cpp.override {cudaSupport = true;};
   audioCpp =
-    (flake-inputs.audio-cpp.packages.${pkgs.system}.cuda.override {
+    (flake-inputs.audio-cpp.packages.${pkgs.stdenv.hostPlatform.system}.cuda.override {
       models = ["dots_tts"];
     }).overrideAttrs (old: {
       cmakeFlags = old.cmakeFlags ++ ["-DCMAKE_CUDA_ARCHITECTURES=75-real"];

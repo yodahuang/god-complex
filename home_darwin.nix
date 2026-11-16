@@ -1,6 +1,6 @@
 # macOS-only Home Manager config: make Zed the default opener for dev files.
 # The reusable mechanism lives in ./modules/macos-default-apps.nix (also exposed
-# as this flake's homeManagerModules.default for others to consume).
+# as this flake's homeModules.default for others to consume).
 {
   config,
   lib,

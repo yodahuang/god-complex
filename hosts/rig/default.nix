@@ -12,7 +12,21 @@
     ./hardware-configuration.nix
     (flake-inputs.rig-control-plane + "/deploy/nix/rigplane.nix")
     ./rigplane.nix
+    ../../nixos/beszel-agent.nix
   ];
+
+  # The Beszel hub on Earl Grey polls this agent over the LAN.
+  services.beszel.agent.openFirewall = true;
+
+  # The Rig serves Rigplane and vLLM, which don't count as activity to
+  # Budgie's idle timer (gsd-power suspended it after 2h on AC). Disable
+  # sleep system-wide so no desktop setting can take the services down.
+  systemd.targets = {
+    sleep.enable = false;
+    suspend.enable = false;
+    hibernate.enable = false;
+    hybrid-sleep.enable = false;
+  };
 
   networking.hostName = "Rig"; # Define your hostname.
 

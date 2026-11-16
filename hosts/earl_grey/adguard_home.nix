@@ -14,10 +14,8 @@ in {
     enable = true;
     mutableSettings = false;
     openFirewall = true;
-    host = "0.0.0.0";
-    port = ADGUARD_PORT;
     settings = {
-      http = {address = "0.0.0.0:1080";};
+      http = {address = "0.0.0.0:${toString ADGUARD_PORT}";};
       dns = {
         bind_hosts = ["0.0.0.0"];
         port = 53;

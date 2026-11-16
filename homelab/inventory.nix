@@ -102,7 +102,19 @@
       lan = {
         network = "home";
         desiredIPv4 = "192.168.1.198";
-        reservationMac = null;
+        reservationMac = "00:06:78:f5:38:e4"; # Denon AVR-X3700H
+      };
+      tailscale = {
+        enabled = false;
+      };
+    };
+    homepod = {
+      displayName = "HomePod mini";
+      lan = {
+        network = "home";
+        # Home Assistant's firewall rule for AirPlay callbacks trusts this IP.
+        desiredIPv4 = "192.168.1.251";
+        reservationMac = "04:99:b9:8b:87:8d";
       };
       tailscale = {
         enabled = false;
@@ -115,7 +127,7 @@
     model = "sabrina";
   };
 
-  # Services are defined once.  Caddy and Homer derive their hostnames and
+  # Services are defined once.  Caddy and Homepage derive their hostnames and
   # URLs from this list, so a backend host/IP is never repeated in either UI
   # configuration.
   services = [
@@ -123,6 +135,7 @@
       id = "my";
       name = "Dashboard";
       node = "earl_grey";
+      port = 8082;
       caddy = {kind = "homepage";};
     }
     {
@@ -135,8 +148,8 @@
         setHostToBackend = true;
       };
       dashboard = {
-        category = "Agents";
-        icon = "fas fa-robot";
+        category = "Apps & files";
+        iconPath = "/favicon.ico";
         subtitle = "Web console and message bridge";
       };
     }
@@ -146,8 +159,8 @@
       node = "earl_grey";
       caddy = {kind = "pages";};
       dashboard = {
-        category = "Misc";
-        icon = "fas fa-globe";
+        category = "Apps & files";
+        icon = "mdi-web";
         subtitle = "Upload and manage family sites";
         path = "/admin/";
       };
@@ -185,8 +198,8 @@
         ];
       };
       dashboard = {
-        category = "Misc";
-        icon = "fas fa-book-open";
+        category = "Apps & files";
+        iconPath = "/img/icons/apple-touch-icon-152x152.png";
         subtitle = "Manga reader with AI translation";
       };
     }
@@ -210,7 +223,7 @@
       caddy = {kind = "reverseProxy";};
       dashboard = {
         category = "Home management";
-        logo = "assets/homer-icons/png/adguardhome.png";
+        icon = "adguard-home.png";
       };
     }
     {
@@ -221,7 +234,8 @@
       caddy = {kind = "reverseProxy";};
       dashboard = {
         category = "Theatre";
-        logo = "assets/homer-icons/png/radarr.png";
+        monitorPath = "/ping";
+        icon = "radarr.png";
         subtitle = "Get movies";
       };
     }
@@ -233,7 +247,7 @@
       caddy = {kind = "reverseProxy";};
       dashboard = {
         category = "Theatre";
-        logo = "assets/homer-icons/png/bazarr.png";
+        icon = "bazarr.png";
         subtitle = "Get subtitles";
       };
     }
@@ -245,7 +259,8 @@
       caddy = {kind = "reverseProxy";};
       dashboard = {
         category = "Theatre";
-        logo = "assets/homer-icons/png/sonarr.png";
+        monitorPath = "/ping";
+        icon = "sonarr.png";
       };
     }
     {
@@ -256,7 +271,8 @@
       caddy = {kind = "reverseProxy";};
       dashboard = {
         category = "Theatre";
-        logo = "assets/homer-icons/png/plex.png";
+        monitorPath = "/identity";
+        icon = "plex.png";
         subtitle = "Movies";
       };
     }
@@ -268,19 +284,19 @@
       caddy = {kind = "reverseProxy";};
       dashboard = {
         category = "Theatre";
-        logo = "assets/homer-icons/png/jellyfin.png";
+        icon = "jellyfin.png";
         subtitle = "Vlogs";
       };
     }
     {
       id = "home-assistant";
       name = "Home Assistant";
-      node = "octo";
+      node = "earl_grey";
       port = 8123;
       caddy = {kind = "reverseProxy";};
       dashboard = {
         category = "Home management";
-        logo = "assets/homer-icons/png/home-assistant.png";
+        icon = "home-assistant.png";
         subtitle = "One place to store them all";
       };
     }
@@ -292,7 +308,7 @@
       caddy = {kind = "reverseProxy";};
       dashboard = {
         category = "Home management";
-        logo = "assets/homer-icons/png/homebridge.png";
+        icon = "homebridge.png";
         subtitle = "Username and password are both admin";
       };
     }
@@ -303,8 +319,8 @@
       port = 4200;
       caddy = {kind = "reverseProxy";};
       dashboard = {
-        category = "Misc";
-        logo = "assets/homer-icons/png/synology.png";
+        category = "Apps & files";
+        icon = "synology.png";
         subtitle = "One NAS to host them all";
       };
     }
@@ -318,8 +334,8 @@
         private = true;
       };
       dashboard = {
-        category = "Misc";
-        logo = "assets/homer-icons/png/synology.png";
+        category = "Parents' house";
+        icon = "synology.png";
         subtitle = "Synology NAS in China";
       };
     }
@@ -334,8 +350,8 @@
         clashApiPort = 19090;
       };
       dashboard = {
-        category = "Misc";
-        icon = "fas fa-network-wired";
+        category = "Parents' house";
+        iconPath = "/apple-touch-icon-180x180.png";
         subtitle = "Reservoir's Mihomo dashboard";
       };
     }
@@ -346,8 +362,8 @@
       port = 5454;
       caddy = {kind = "reverseProxy";};
       dashboard = {
-        category = "Misc";
-        icon = "fas fa-bell";
+        category = "Downloads";
+        icon = "notifiarr.png";
         subtitle = "Notification settings";
       };
     }
@@ -358,8 +374,8 @@
       port = 8000;
       caddy = {kind = "reverseProxy";};
       dashboard = {
-        category = "Misc";
-        logo = "assets/homer-icons/png/paperless-ng.png";
+        category = "Apps & files";
+        icon = "paperless-ngx.png";
         subtitle = "The (not) paperless docs";
       };
     }
@@ -370,8 +386,8 @@
       port = 1080;
       caddy = {kind = "reverseProxy";};
       dashboard = {
-        category = "Misc";
-        logo = "assets/homer-icons/png/octoprint.png";
+        category = "Home management";
+        icon = "octoprint.png";
         subtitle = "Control 3D printer with ease";
       };
     }
@@ -382,8 +398,8 @@
       port = 8080;
       caddy = {kind = "reverseProxy";};
       dashboard = {
-        category = "Misc";
-        logo = "assets/homer-icons/png/sabnzbd.png";
+        category = "Downloads";
+        icon = "sabnzbd.png";
         subtitle = "Download manager";
       };
     }
@@ -394,8 +410,8 @@
       port = 5800;
       caddy = {kind = "reverseProxy";};
       dashboard = {
-        category = "Misc";
-        icon = "fas fa-download";
+        category = "Downloads";
+        icon = "jdownloader.png";
         subtitle = "Filehost downloads";
       };
     }
@@ -407,52 +423,56 @@
       caddy = {kind = "reverseProxy";};
     }
     {
+      id = "beszel";
+      name = "Beszel";
+      node = "earl_grey";
+      port = 8090;
+      caddy = {kind = "reverseProxy";};
+      dashboard = {
+        category = "Home management";
+        icon = "beszel.png";
+        subtitle = "Machine health and alerts";
+      };
+    }
+    {
       id = "chocolate";
       name = "Chocolate";
       node = "earl_grey";
       port = 8000;
       caddy = {kind = "reverseProxy";};
       dashboard = {
-        category = "Misc";
-        icon = "fas fa-table-cells";
+        category = "Home management";
+        iconPath = "/favicon.svg";
         subtitle = "Vestaboard controller";
       };
     }
   ];
 
+  # Nodes the Beszel hub polls. The hub connects to each agent on its LAN
+  # address (port 45876); the ingress node is polled over localhost.
+  monitoring.beszelNodes = ["earl_grey" "studio" "rig" "nas"];
+
   dashboard = {
     categories = [
       {
         name = "Theatre";
-        icon = "fas fa-couch";
         serviceIds = ["radarr" "sonarr" "bazarr" "plex" "jellyfin"];
       }
       {
+        name = "Downloads";
+        serviceIds = ["sabnzbd" "jdownloader" "notifiarr"];
+      }
+      {
         name = "Home management";
-        icon = "fas fa-home";
-        serviceIds = ["home-assistant" "homebridge" "adguard"];
+        serviceIds = ["home-assistant" "homebridge" "adguard" "beszel" "octoprint" "chocolate"];
       }
       {
-        name = "Agents";
-        icon = "fas fa-robot";
-        serviceIds = ["hermes"];
+        name = "Apps & files";
+        serviceIds = ["nas" "paperless" "pages" "pixiv" "hermes"];
       }
       {
-        name = "Misc";
-        icon = "fas fa-dumpster";
-        serviceIds = [
-          "nas"
-          "reservoir"
-          "metacubexd"
-          "notifiarr"
-          "paperless"
-          "octoprint"
-          "sabnzbd"
-          "jdownloader"
-          "chocolate"
-          "pixiv"
-          "pages"
-        ];
+        name = "Parents' house";
+        serviceIds = ["reservoir" "metacubexd"];
       }
     ];
   };

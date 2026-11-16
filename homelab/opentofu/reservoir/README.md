@@ -21,7 +21,7 @@ If mDNS discovery is empty, wake the TV and open **Settings → System → Devel
 
 ## Import a subscription
 
-Open [MetaCubeXD](https://metacubexd.int.yanda.rocks) from the home LAN or tailnet. [Reservoir DSM](https://reservoir.int.yanda.rocks) and MetaCubeXD are both listed under Misc on [Homer](https://my.int.yanda.rocks).
+Open [MetaCubeXD](https://metacubexd.int.yanda.rocks) from the home LAN or tailnet. [Reservoir DSM](https://reservoir.int.yanda.rocks) and MetaCubeXD are both listed under Misc on [the dashboard](https://my.int.yanda.rocks).
 
 Go to **Profiles**, import the provider's Clash/Mihomo subscription URL, and activate it. Reservoir stores the subscription in the project's Docker volume. If the dashboard asks for a kernel endpoint, use `https://metacubexd.int.yanda.rocks/clash-api` and the `CLASH_SECRET` in `~/.config/mihomo/web.env` on Reservoir.
 

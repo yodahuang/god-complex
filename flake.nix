@@ -17,8 +17,6 @@
     nix-vscode-extensions.url = "github:nix-community/nix-vscode-extensions";
     nix-vscode-extensions.inputs.nixpkgs.follows = "nixpkgs";
     agenix.url = "github:ryantm/agenix";
-    agenix.inputs.darwin.follows = "darwin";
-    agenix.inputs.home-manager.follows = "home-manager";
     agenix.inputs.nixpkgs.follows = "nixpkgs";
     hermes-agent.url = "github:NousResearch/hermes-agent";
     deploy-rs.url = "github:serokell/deploy-rs";
@@ -30,8 +28,22 @@
       url = "path:./systems/chocolate-bar";
       flake = false;
     };
+    # chocolate-bar's own lock pins an April 2026 uv2nix that still uses the
+    # deprecated stdenv.isDarwin; track current pyproject-nix tooling here.
+    pyproject-nix.url = "github:pyproject-nix/pyproject.nix";
+    pyproject-nix.inputs.nixpkgs.follows = "nixpkgs";
+    uv2nix.url = "github:pyproject-nix/uv2nix";
+    uv2nix.inputs.nixpkgs.follows = "nixpkgs";
+    uv2nix.inputs.pyproject-nix.follows = "pyproject-nix";
+    pyproject-build-systems.url = "github:pyproject-nix/build-system-pkgs";
+    pyproject-build-systems.inputs.nixpkgs.follows = "nixpkgs";
+    pyproject-build-systems.inputs.pyproject-nix.follows = "pyproject-nix";
+    pyproject-build-systems.inputs.uv2nix.follows = "uv2nix";
     chocolate-bar.url = "github:yodahuang/chocolate-bar";
     chocolate-bar.inputs.nixpkgs.follows = "nixpkgs";
+    chocolate-bar.inputs.pyproject-nix.follows = "pyproject-nix";
+    chocolate-bar.inputs.uv2nix.follows = "uv2nix";
+    chocolate-bar.inputs.pyproject-build-systems.follows = "pyproject-build-systems";
     chocolate-bar.inputs.bun2nix.inputs.systems.follows = "chocolate-bar-systems";
     claude-code-nix.url = "github:sadjow/claude-code-nix";
     claude-code-nix.inputs.nixpkgs.follows = "nixpkgs";
@@ -59,7 +71,7 @@
     # resulting binary matches the RTX 2070 Super instead of shipping a full
     # framework build.
     audio-cpp = {
-      url = "github:0xShug0/audio.cpp?rev=db21cbdd60f3d2ff62114bc863781ff8073ac39b";
+      url = "github:0xShug0/audio.cpp/v0.9.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -109,6 +121,7 @@
       modules = [
         ./hosts/studio/default.nix
         ./common.nix
+        agenix.darwinModules.default
         home-manager.darwinModules.home-manager
         (make_home_manager_config {
           with_display = true;
@@ -132,16 +145,12 @@
       specialArgs.flake-inputs = inputs;
     };
   in {
-    # Secret-free, normalized intent consumed by the OpenTofu plan. Observed
-    # addresses are deliberately not part of this output.
-    inherit homelabManifest;
-
     # Reusable Home Manager module for declarative macOS default-app
     # associations. Consume with:
-    #   imports = [ inputs.<this>.homeManagerModules.default ];
-    homeManagerModules = {
+    #   imports = [ inputs.<this>.homeModules.default ];
+    homeModules = {
       macos-default-apps = import ./modules/macos-default-apps.nix;
-      default = self.homeManagerModules.macos-default-apps;
+      default = self.homeModules.macos-default-apps;
     };
 
     darwinConfigurations = {
@@ -173,11 +182,6 @@
       system = "aarch64-linux";
       specialArgs.flake-inputs = inputs;
       modules = [
-        {
-          nixpkgs.overlays = [
-            (self: super: {homer = super.callPackage ./pkgs/homer.nix {};})
-          ];
-        }
         ./hosts/earl_grey/default.nix
         ./common.nix
         ./nixos/tailscale.nix
@@ -241,6 +245,8 @@
           '';
       };
 
+    # Secret-free, normalized intent consumed by the OpenTofu plan. Observed
+    # addresses are deliberately not part of this output.
     packages.aarch64-darwin.homelab-manifest =
       nixpkgs.legacyPackages.aarch64-darwin.writeText
       "homelab-inventory.json"

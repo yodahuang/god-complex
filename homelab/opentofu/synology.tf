@@ -101,3 +101,14 @@ resource "dsm_container_project" "jdownloader" {
   delete_on_destroy = false
   compose_yaml      = file("${path.module}/compose/jdownloader.yaml")
 }
+
+# Beszel agent for the NAS; the hub runs on Earl Grey (hosts/earl_grey/beszel.nix).
+resource "dsm_container_project" "beszel_agent" {
+  name              = "beszel-agent"
+  share_path        = "/docker/beszel-agent"
+  running           = true
+  delete_on_destroy = false
+  compose_yaml = templatefile("${path.module}/compose/beszel-agent.yaml", {
+    hub_key = trimspace(file("${path.module}/../beszel-hub.pub"))
+  })
+}

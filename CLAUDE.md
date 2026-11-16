@@ -58,7 +58,17 @@ Two distinct failures have been seen:
    which 10.1.5 rejects (`unsupported machine type: "virt-11.0"`). The builder
    never starts, so Nix can't reach it.
 
-Fix (applied): the pin is gone; use nixpkgs' default QEMU (11.1.1 as of
+3. **Daemon running, VM up, but SSH closes immediately** — `ssh -p 31022
+   builder@localhost` fails with `kex_exchange_identification: Connection
+   closed by remote host`. OpenSSH ≥ 9.8's `PerSourcePenalties` in the guest
+   penalize the source of failed or abandoned connections, and every
+   connection arrives from QEMU's NAT address, so a few bad probes lock out Nix
+   too. Fixed by `services.openssh.settings.PerSourcePenalties = "no"` in the
+   builder config (hosts/studio/default.nix). `hosts/studio/linux-builder-check.nix`
+   probes the builder every 10 minutes, restarts it if unreachable, and sends
+   a Telegram message on state changes (bot credentials: `secrets/telegram.age`; log: `/var/log/linux-builder-check.log`).
+
+Fix for 1 and 2 (applied): the pin is gone; use nixpkgs' default QEMU (11.1.1 as of
 2026-09), which boots the builder under HVF on macOS 26.5.x. After applying:
 
 ```bash
@@ -99,5 +109,5 @@ Each host lives in `hosts/{hostname}/default.nix` and imports the shared modules
 
 - **Homebrew profiles**: `darwin/common/options.nix` defines a custom `homebrew.profile` option (`"lite"` vs `"full"`) — used in `packages.nix` to gate extra casks/apps per host.
 - **Secrets**: `earl_grey` uses `agenix` for age-encrypted secrets (e.g. Cloudflare API token in `secrets/`).
-- **Custom packages**: `pkgs/meowdy.nix` is a custom Caddy build with Cloudflare DNS plugin; `pkgs/homer.nix` is a dashboard app.
+- **Custom packages**: `pkgs/meowdy.nix` is a custom Caddy build with Cloudflare DNS plugin; the dashboard is Homepage (`hosts/earl_grey/homepage.nix`), generated from `homelab/inventory.nix`.
 - **Git hooks**: `lefthook.yml` runs `alejandra` on staged `.nix` files before every commit — auto-formatting is enforced at commit time.

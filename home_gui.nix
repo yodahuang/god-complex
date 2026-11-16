@@ -24,7 +24,7 @@
   };
   vscode_marketplace = (pkgs-ext.forVSCodeVersion pkgs.vscode.version).vscode-marketplace;
   vscode_marketplace_release = pkgs-ext.vscode-marketplace-release;
-  is_darwin = pkgs.stdenv.isDarwin;
+  is_darwin = pkgs.stdenv.hostPlatform.isDarwin;
   jetbrains-mono = pkgs.callPackage ./pkgs/jetbrains-mono.nix {};
 in {
   fonts.fontconfig.enable = true;
@@ -131,6 +131,9 @@ in {
   programs.firefox = {
     # https://github.com/NixOS/nixpkgs/issues/71689
     enable = !is_darwin;
+    # Keep the existing profile where it is rather than migrating to the XDG
+    # default that applies from home.stateVersion 26.05.
+    configPath = ".mozilla/firefox";
     profiles.default = {
       id = 0;
       name = "Default";

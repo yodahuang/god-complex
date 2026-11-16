@@ -7,7 +7,7 @@
 - [`macos-default-apps`](modules/macos-default-apps.md) — Home Manager module for
   setting default applications on macOS declaratively (including for `.nix`/`.rs`
   and other extensions macOS normally won't let you set). Exposed as
-  `homeManagerModules.default`.
+  `homeModules.default`.
 
 ## Homelab networking and split DNS
 
@@ -27,7 +27,7 @@ address, so nothing is exposed to the open internet: a service is reachable
 from outside the house only through the tailnet.
 
 `homelab/inventory.nix` is the single source of truth for nodes, DHCP
-reservations, and services. `homelab/lib.nix` derives the Caddy vhosts, Homer
+reservations, and services. `homelab/lib.nix` derives the Caddy vhosts, Homepage
 dashboard entries, hostnames, and backend targets from it and emits a
 secret-free manifest. `homelab/opentofu` (run via `homelab plan` / `homelab apply`) consumes that manifest to manage the UniFi reservations
 and local DNS record plus the Cloudflare wildcard. Adding a service means
@@ -69,7 +69,7 @@ projects:
 Credentials live in the `synology` agenix secret (username and password only;
 the host comes from `meta.nasNode`). The `agenix` CLI is installed by Home
 Manager from the pinned flake input. Run it from inside `secrets/`, because the
-rule keys in `secrets.nix` are bare filenames and agenix matches the argument
+rule keys in `agenix-rules.nix` are bare filenames and agenix matches the argument
 verbatim:
 
 ```bash

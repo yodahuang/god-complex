@@ -7,7 +7,7 @@
 
   services.static-sites = {
     enable = true;
-    uiPackage = flake-inputs.static-sites.packages.${pkgs.system}.default;
+    uiPackage = flake-inputs.static-sites.packages.${pkgs.stdenv.hostPlatform.system}.default;
     stateDirectory = "/var/lib/static-sites";
     listenAddress = "127.0.0.1";
     port = 5000;

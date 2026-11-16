@@ -13,7 +13,7 @@
   homelab = import ./homelab/lib.nix {inherit lib;};
   validatedHomelabInventory = homelab.validate homelabInventory;
   homelabManifest = homelab.manifest validatedHomelabInventory;
-  is_darwin = pkgs.stdenv.isDarwin;
+  is_darwin = pkgs.stdenv.hostPlatform.isDarwin;
   hey-cli = pkgs.callPackage ./pkgs/hey-cli.nix {};
   wanderlog-mcp = pkgs.callPackage ./pkgs/wanderlog-mcp.nix {};
   figkit = pkgs.callPackage ./pkgs/figkit {};
@@ -93,7 +93,7 @@ in {
       flake-inputs.agenix.homeManagerModules.default
       flake-inputs.nix-doom-emacs.hmModule
       (flake-inputs.vscode-server + "/modules/vscode-server/home.nix")
-      # macOS-only effect; self-guards via pkgs.stdenv.isDarwin, so it's a
+      # macOS-only effect; self-guards via pkgs.stdenv.hostPlatform.isDarwin, so it's a
       # no-op on the Linux hosts that share this config.
       ./home_darwin.nix
     ]
@@ -116,8 +116,8 @@ in {
   home.packages = with pkgs;
     [
       # agenix CLI, pinned to the flake input so `agenix -e` matches the
-      # secrets.nix used to encrypt them.
-      flake-inputs.agenix.packages.${pkgs.system}.default
+      # agenix-rules.nix used to encrypt them.
+      flake-inputs.agenix.packages.${pkgs.stdenv.hostPlatform.system}.default
       lefthook
       # SVG diagram library for the make-paper-notes skill
       figkit

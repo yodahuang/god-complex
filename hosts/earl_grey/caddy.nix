@@ -8,8 +8,18 @@
   inventory = import ../../homelab/inventory.nix;
   homelab = import ../../homelab/lib.nix {inherit lib;};
   validatedInventory = homelab.validate inventory;
-  homePage = pkgs.callPackage ./homepage.nix {};
-  staticSitesUi = flake-inputs.static-sites.packages.${pkgs.system}.default;
+  staticSitesUi = flake-inputs.static-sites.packages.${pkgs.stdenv.hostPlatform.system}.default;
+
+  # Dashboard wallpaper: Omarchy's Nord theme "Black Moon" (homepage.nix).
+  dashboardAssets = pkgs.linkFarm "dashboard-assets" [
+    {
+      name = "wallpaper.jpg";
+      path = pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/basecamp/omarchy/29fbc4e2de4e57525acc6195351e86a31773e158/themes/nord/backgrounds/0-black-moon.jpg";
+        hash = "sha256-aHP799TLuaOWBAlN2NgE620jHmPs9W5cKXqukDWO/4E=";
+      };
+    }
+  ];
 
   pagesConfig = ''
     request_body {
@@ -103,8 +113,14 @@
   extraConfig = service:
     if service.caddy.kind == "homepage"
     then ''
-      root * ${homePage}
-      file_server
+      handle /wallpaper.jpg {
+        header Cache-Control "public, max-age=86400"
+        root * ${dashboardAssets}
+        file_server
+      }
+      handle {
+        reverse_proxy 127.0.0.1:${toString service.port}
+      }
     ''
     else if service.caddy.kind == "pages"
     then pagesConfig
@@ -121,25 +137,32 @@
     else let
       backend = homelab.backendTarget validatedInventory service;
       upstream = "${backend}:${toString service.port}";
+      # Nodes without a LAN address are reached over Tailscale. After an idle
+      # spell the tunnel can take longer than Caddy's default 3s dial timeout
+      # to come back (seen with Reservoir in China), which surfaces as 502s.
+      overTailscale = validatedInventory.nodes.${service.node}.lan == null;
+      proxy = target: extra: ''
+        reverse_proxy ${target} {
+          ${lib.optionalString overTailscale ''
+          transport http {
+            dial_timeout 15s
+          }
+        ''}${extra}
+        }
+      '';
     in
       if service.caddy ? clashApiPort
       then ''
         handle_path /clash-api/* {
-          reverse_proxy ${backend}:${toString service.caddy.clashApiPort}
+          ${proxy "${backend}:${toString service.caddy.clashApiPort}" ""}
         }
         handle {
-          reverse_proxy ${upstream}
+          ${proxy upstream ""}
         }
       ''
       else if service.caddy.setHostToBackend or false
-      then ''
-        reverse_proxy ${upstream} {
-          header_up Host ${backend}
-        }
-      ''
-      else ''
-        reverse_proxy ${upstream}
-      '';
+      then proxy upstream "header_up Host ${backend}"
+      else proxy upstream "";
 
   privateConfig = contents: ''
     route {
@@ -185,7 +208,7 @@ in {
         plugins = [
           "github.com/caddy-dns/cloudflare@v0.0.0-20250407183951-bbf79111721a"
         ];
-        hash = "sha256-qrTW30V+DLBgQpxMpMWQhwR5XvgiR6PhmwRv3yEDFT4=";
+        hash = "sha256-fyCkD41zrC1Xwp4MBmxEysE8JmXDRQvCLLOMUq00Qmg=";
       };
       logFormat = ''
         level INFO

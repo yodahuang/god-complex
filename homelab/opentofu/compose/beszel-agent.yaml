@@ -1,0 +1,21 @@
+# Beszel agent, managed by OpenTofu as a Synology Container Manager project
+# (see ../synology.tf), which renders this file with templatefile(). The hub
+# on Earl Grey connects in over SSH on port 45876 and authenticates with the
+# key in homelab/beszel-hub.pub, so the agent holds no secrets. Keep the image
+# on the same release as nixpkgs' beszel, which the hub runs.
+#
+# Host networking lets the agent see the NAS's real interfaces. The docker
+# socket adds per-container stats; the read-only volume1 mount adds that
+# volume's disk usage (the agent only statfs()es it).
+services:
+  beszel-agent:
+    image: henrygd/beszel-agent:0.21.0
+    container_name: beszel-agent
+    network_mode: host
+    environment:
+      LISTEN: 45876
+      KEY: "${hub_key}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /volume1/docker/beszel-agent:/extra-filesystems/volume1:ro
+    restart: unless-stopped
