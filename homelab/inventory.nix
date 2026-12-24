@@ -74,15 +74,13 @@
         ipv4 = "100.93.41.121";
       };
     };
-    octo = {
-      displayName = "OctoPrint";
-      lan = {
-        network = "iot";
-        desiredIPv4 = "192.168.4.153";
-        reservationMac = null;
-      };
+    pogo = {
+      displayName = "Pogo";
+      lan = null;
       tailscale = {
-        enabled = false;
+        enabled = true;
+        selector = "pogo";
+        ipv4 = "100.89.168.101";
       };
     };
     rig = {
@@ -390,18 +388,6 @@
       };
     }
     {
-      id = "octoprint";
-      name = "OctoPrint";
-      node = "octo";
-      port = 1080;
-      caddy = {kind = "reverseProxy";};
-      dashboard = {
-        category = "Home management";
-        icon = "octoprint.png";
-        subtitle = "Control 3D printer with ease";
-      };
-    }
-    {
       id = "sabnzbd";
       name = "SABnzbd";
       node = "nas";
@@ -474,7 +460,7 @@
       }
       {
         name = "Home management";
-        serviceIds = ["home-assistant" "homebridge" "adguard" "beszel" "octoprint" "chocolate"];
+        serviceIds = ["home-assistant" "homebridge" "adguard" "beszel" "chocolate"];
       }
       {
         name = "Apps & files";

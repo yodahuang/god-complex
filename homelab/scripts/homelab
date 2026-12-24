@@ -14,6 +14,8 @@ Commands:
   import <addr> <id>  Adopt an existing object into OpenTofu state
   reservoir <cmd>     Manage Reservoir's DSM projects (plan, apply, import)
   tv <name> <cmd>     Manage Android TV (status, deploy, install <app>)
+  pogo deploy [--proxy URL | --via-reservoir] [deploy options]
+                      Deploy Pogo with optional proxying for Nix downloads
   bump [--dry-run]    Update pinned image tags in compose/*.yaml
   manifest            Print the generated homelab manifest JSON
   help                Show this help
@@ -294,6 +296,91 @@ REMOTE
   fi
 )
 
+pogo_deploy() (
+  if [[ ${1:-} != deploy || -z ${HOMELAB_REPO:-} ]]; then
+    printf '%s\n' 'From the checkout, run homelab pogo deploy [--proxy URL | --via-reservoir] [deploy options].' >&2
+    return 64
+  fi
+  shift
+  local mode=${1:-} proxy='' pogo reservoir work port lease='' action
+  local -a ssh_options=(-T -o BatchMode=yes -o ConnectTimeout=8 -o ForwardAgent=no)
+  if [[ $(uname -s) == Darwin ]]; then
+    ssh_options+=(-i ~/.ssh/id_manjaro_ed25519 -o IdentityAgent=none -o IdentitiesOnly=yes)
+  fi
+  case "$mode" in
+    --proxy)
+      proxy=${2:-}
+      if [[ ! $proxy =~ ^https?://[a-zA-Z0-9.-]+:[0-9]{1,5}$ ]]; then
+        printf '%s\n' 'Use an HTTP(S) proxy URL with a host and port.' >&2
+        return 64
+      fi
+      shift 2 ;;
+    --via-reservoir) shift ;;
+    *) exec deploy "${HOMELAB_REPO}#Pogo" "$@" ;;
+  esac
+
+  pogo="yanda@$(nix eval --raw --no-write-lock-file "${HOMELAB_REPO}#deploy.nodes.Pogo.hostname")"
+  work=$(mktemp -d /tmp/pogo-proxy.XXXXXXXX)
+  local reservoir_socket="$work/reservoir" pogo_socket="$work/pogo" proxy_socket="$work/proxy"
+  proxy_mode() {
+    action=$1
+    ssh "${ssh_options[@]}" "$pogo" "bash -s -- $action $lease $proxy" <<'REMOTE'
+set -eu
+lease_dir=/run/homelab-pogo-proxy
+override_dir=/run/systemd/system/nix-daemon.service.d
+override="$override_dir/90-homelab-pogo-proxy.conf"
+if [[ $1 == enable ]]; then
+  curl --fail --silent --show-error --output /dev/null --max-time 20 \
+    --noproxy "" --proxy "$3" https://cache.nixos.org/nix-cache-info
+  sudo -n mkdir "$lease_dir"
+  printf '%s\n' "$2" | sudo -n tee "$lease_dir/owner" >/dev/null
+  sudo -n install -d "$override_dir"
+  printf '[Service]\nEnvironment="http_proxy=%s" "https_proxy=%s" "no_proxy=localhost,127.0.0.1,::1"\n' "$3" "$3" |
+    sudo -n tee "$override" >/dev/null
+else
+  [[ $(sudo -n cat "$lease_dir/owner" 2>/dev/null || true) == "$2" ]] || exit 0
+  sudo -n rm -f "$override" "$lease_dir/owner"
+  sudo -n rmdir "$lease_dir"
+fi
+sudo -n systemctl daemon-reload
+sudo -n systemctl try-restart nix-daemon.service
+REMOTE
+  }
+  cleanup_pogo_proxy() {
+    local status=$?
+    if [[ -n $lease ]] && ! proxy_mode disable; then
+      printf '%s\n' 'Could not restore direct Nix downloads on Pogo. The setting clears on reboot.' >&2
+      status=1
+    fi
+    if [[ -S $pogo_socket ]]; then
+      ssh -S "$pogo_socket" -O exit "$pogo" >/dev/null 2>&1 || true
+    fi
+    if [[ -S $reservoir_socket ]]; then
+      ssh -S "$reservoir_socket" -O exit "$reservoir" >/dev/null 2>&1 || true
+    fi
+    rm -rf -- "$work"
+    trap - EXIT
+    exit "$status"
+  }
+  trap cleanup_pogo_proxy EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
+  if [[ $mode == --via-reservoir ]]; then
+    reservoir="yanda-admin@$(nix eval --raw --file "${HOMELAB_REPO}/homelab/inventory.nix" nodes.reservoir.tailscale.ipv4)"
+    ssh "${ssh_options[@]}" -fMN -S "$reservoir_socket" -o ExitOnForwardFailure=yes \
+      -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -L "$proxy_socket:127.0.0.1:7890" "$reservoir"
+    ssh "${ssh_options[@]}" -fMN -S "$pogo_socket" \
+      -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "$pogo"
+    port=$(ssh -S "$pogo_socket" -O forward -R "127.0.0.1:0:$proxy_socket" "$pogo")
+    [[ $port =~ ^[0-9]+$ ]]
+    proxy="http://127.0.0.1:$port"
+  fi
+  lease=${work##*.}
+  proxy_mode enable
+  deploy "${HOMELAB_REPO}#Pogo" "$@"
+)
+
 # The packaged HOMELAB_TOFU_MODULE/HOMELAB_COMPOSE_DIR point into the read-only
 # /nix/store snapshot taken at switch time. When run from a checkout (or with
 # HOMELAB_REPO set), prefer the live tree so .tf/compose edits and `bump`
@@ -343,6 +430,9 @@ if [[ "${command}" == reservoir ]]; then
 fi
 
 case "${command}" in
+  pogo)
+    pogo_deploy "$@"
+    ;;
   tv)
     tv_command "$@"
     ;;

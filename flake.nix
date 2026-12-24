@@ -194,6 +194,14 @@
       ];
     };
 
+    nixosConfigurations."Pogo" = nixpkgs.lib.nixosSystem {
+      system = "aarch64-linux";
+      modules = [
+        ./hosts/pogo/default.nix
+        ./nixos/tailscale.nix
+      ];
+    };
+
     nixosConfigurations."Surface" = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       modules = [
@@ -219,6 +227,17 @@
       profiles.system.path =
         deploy-rs.lib.aarch64-linux.activate.nixos
         self.nixosConfigurations.EarlGrey;
+    };
+
+    deploy.nodes.Pogo = {
+      hostname = homelabInventory.nodes.pogo.tailscale.ipv4;
+      sshUser = "yanda";
+      user = "root";
+      sshOpts = ["-i" "~/.ssh/id_manjaro_ed25519" "-o" "IdentitiesOnly=yes" "-o" "IdentityAgent=none"];
+      remoteBuild = true;
+      profiles.system.path =
+        deploy-rs.lib.aarch64-linux.activate.nixos
+        self.nixosConfigurations.Pogo;
     };
 
     deploy.nodes.Rig = {
@@ -251,6 +270,15 @@
       nixpkgs.legacyPackages.aarch64-darwin.writeText
       "homelab-inventory.json"
       (builtins.toJSON homelabManifest);
+
+    packages.aarch64-linux.pogo-bootstrap-image =
+      (self.nixosConfigurations.Pogo.extendModules {
+        modules = [
+          ({lib, ...}: {
+            services.openssh.openFirewall = lib.mkForce true;
+          })
+        ];
+      }).config.system.build.sdImage;
 
     # Expose the package set, including overlays, for convenience.
     darwinPackages = self.darwinConfigurations.studio.pkgs;

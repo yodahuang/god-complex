@@ -111,7 +111,7 @@ in {
       "remote.SSH.remotePlatform" = {
         "earl_grey" = "linux";
         "rig" = "linux";
-        "octo" = "linux";
+        "pogo" = "linux";
       };
       "extensions.autoUpdate" = false;
       "extensions.autoCheckUpdates" = false;

@@ -312,12 +312,16 @@ in {
     '';
     settings = {
       "*" = {};
-      # Hardcoding the local ip here instead of using Tailscale ones.
-      "octo" = {
-        HostName = ips.octo;
-        User = "pi";
-        ForwardAgent = true;
-      };
+      "pogo" =
+        {
+          HostName = homelabInventory.nodes.pogo.tailscale.ipv4;
+          User = "yanda";
+        }
+        // lib.optionalAttrs is_darwin {
+          IdentityFile = "~/.ssh/id_manjaro_ed25519";
+          IdentityAgent = "none";
+          IdentitiesOnly = true;
+        };
       "earl_grey" = {
         HostName = ips.earl_grey;
         User = "yanda";
