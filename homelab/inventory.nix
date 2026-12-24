@@ -126,6 +126,16 @@
     adbHost = "reservoir";
     model = "sabrina";
   };
+  tvs.mi-box-s = {
+    adbHost = "reservoir";
+    model = "twilight";
+    apps.surfboard = {
+      package = "com.getsurfboard";
+      versionCode = 10;
+      url = "https://github.com/getsurfboard/surfboard/releases/download/tv-1.3.0/tv-armeabi-v7a-release.apk";
+      sha256 = "ad8bbf39276aa175a69037f89af4d213065f2fee97327c977cf4ded5113de6ad";
+    };
+  };
 
   # Services are defined once.  Caddy and Homepage derive their hostnames and
   # URLs from this list, so a backend host/IP is never repeated in either UI

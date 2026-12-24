@@ -13,7 +13,7 @@ Commands:
   apply               Apply changes (asks for confirmation)
   import <addr> <id>  Adopt an existing object into OpenTofu state
   reservoir <cmd>     Manage Reservoir's DSM projects (plan, apply, import)
-  tv <name> <cmd>     Manage a named Chromecast (status, deploy)
+  tv <name> <cmd>     Manage Android TV (status, deploy, install <app>)
   bump [--dry-run]    Update pinned image tags in compose/*.yaml
   manifest            Print the generated homelab manifest JSON
   help                Show this help
@@ -28,6 +28,7 @@ Examples:
   homelab import 'dsm_container_project.radarr' radarr
   homelab reservoir plan
   homelab tv green-mirror status
+  homelab tv mi-box-s install surfboard
   homelab bump --dry-run
 EOF
 }
@@ -77,18 +78,24 @@ REMOTE
 )" <"${payload}"
 )
 
-tv_command() {
-  local name="${1:-}" operation="${2:-}" address="${3:-}"
+tv_command() (
+  local name="${1:-}" operation="${2:-}" address="" app=""
   local serial="${HOMELAB_TV_SERIAL:-}" target host model hostname
+  local package version_code url sha256 device_script remote_command
+  local local_adb="${HOMELAB_ADB:-}" payload=/dev/null size=0
   local -a ssh_options=(-T -o BatchMode=yes -o ConnectTimeout=8)
 
-  if [[ ! "${name}" =~ ^[a-z0-9-]+$ ]] ||
-    [[ "${operation}" != status && "${operation}" != deploy ]] ||
-    [[ "$#" -gt 3 || ( "$#" == 3 && "${operation}" != status ) ]]; then
-    printf '%s\n' 'Usage: homelab tv <name> deploy | homelab tv <name> status [IPv4:port]' >&2
+  case "${operation}:$#" in
+    deploy:2|status:2) ;;
+    status:3) address=$3 ;;
+    install:3|install:4) app=$3; address="${4:-}" ;;
+    *) printf '%s\n' 'Usage: homelab tv <name> deploy | status [IPv4:port] | install <app> [IPv4:port]' >&2; return 64 ;;
+  esac
+  if [[ ! "${name}" =~ ^[a-z0-9-]+$ || ( "${operation}" == install && ! "${app}" =~ ^[a-z0-9-]+$ ) ]]; then
+    printf '%s\n' 'Use a TV and app name from the homelab inventory.' >&2
     return 64
   fi
-  if [[ "$#" == 3 && ! "${address}" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$ ]]; then
+  if [[ ( "${operation}:$#" == status:3 || "$#" == 4 ) && ! "${address}" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$ ]]; then
     printf '%s\n' 'Use the IPv4 address and port shown on the TV’s Wireless debugging screen.' >&2
     return 64
   fi
@@ -104,17 +111,25 @@ tv_command() {
   fi
   target=$(python3 -c '
 import json, sys
-name = sys.argv[1]
+name, app_name = sys.argv[1:]
 tv = json.load(sys.stdin).get(name)
 if tv is None:
     sys.exit(f"Unknown TV: {name}")
-print(tv["adbHost"], tv["model"])
-' "${name}" <<<"${target}") || return
-  read -r host model <<<"${target}"
-  hostname=$(ssh -G -T "${host}" | awk '$1 == "hostname" { print $2 }')
-  if [[ "${hostname}" == "${host}" ]]; then
-    printf 'SSH alias %s is missing. Activate the current Home Manager configuration first.\n' "${host}" >&2
-    return 1
+fields = [tv["adbHost"], tv["model"]]
+if app_name:
+    app = tv.get("apps", {}).get(app_name)
+    if app is None:
+        sys.exit(f"Unknown app for {name}: {app_name}")
+    fields.extend(app[key] for key in ("package", "versionCode", "url", "sha256"))
+print(*fields)
+' "${name}" "${app}" <<<"${target}") || return
+  read -r host model package version_code url sha256 <<<"${target}"
+  if [[ -z "${local_adb}" || "${operation}" == deploy ]]; then
+    hostname=$(ssh -G -T "${host}" | awk '$1 == "hostname" { print $2 }')
+    if [[ "${hostname}" == "${host}" ]]; then
+      printf 'SSH alias %s is missing. Activate the current Home Manager configuration first.\n' "${host}" >&2
+      return 1
+    fi
   fi
 
   if [[ "${operation}" == deploy ]]; then
@@ -122,27 +137,78 @@ print(tv["adbHost"], tv["model"])
     return
   fi
 
-  ssh "${ssh_options[@]}" "${host}" "sh -s -- '${model}' '${serial}' '${address}'" <<'REMOTE'
+  if [[ "${operation}" == install ]]; then
+    payload=$(mktemp)
+    trap 'rm -f "${payload}"' EXIT
+    curl -fsSL --connect-timeout 10 --max-time 60 -o "${payload}" "${url}"
+    python3 - "${url}" "${sha256}" "${payload}" <<'PYTHON'
+import hashlib
+import sys
+
+url, expected_sha256, path = sys.argv[1:]
+digest = hashlib.sha256()
+with open(path, "rb") as apk:
+    for block in iter(lambda: apk.read(1024 * 1024), b""):
+        digest.update(block)
+if digest.hexdigest() != expected_sha256:
+    sys.exit(f"APK checksum mismatch for {url}")
+PYTHON
+    size=$(wc -c <"${payload}")
+    size=$((size))
+  fi
+
+  device_script=$(cat <<'REMOTE'
 set -eu
 
-adb="$HOME/.local/libexec/homelab/adb"
-if [ ! -x "$adb" ]; then
-  printf '%s\n' 'Managed ADB is missing on the NAS. Run the TV deploy command first.' >&2
-  exit 1
-fi
-if [ ! -f "$HOME/.android/adbkey" ]; then
-  printf '%s\n' 'The SSH user has no ADB key at ~/.android/adbkey on the NAS.' >&2
-  exit 1
-fi
 expected_model=$1
 expected_serial=$2
 address=$3
-socket_dir=$(mktemp -d /tmp/homelab-adb.XXXXXX)
-export ADB_SERVER_SOCKET="localfilesystem:$socket_dir/adb.sock"
-export ADB_MDNS=1
-trap '"$adb" kill-server >/dev/null 2>&1 || :; rm -f "$socket_dir/adb.sock"; rmdir "$socket_dir"' 0
+tv_name=$4
+package=$5
+version_code=$6
+expected_size=$7
+local_adb=$8
+socket_dir=
+apk_dir=
+cleanup() {
+  if [ -n "$apk_dir" ]; then
+    rm -f "$apk_dir/app.apk"
+    rmdir "$apk_dir"
+  fi
+  if [ -n "$socket_dir" ]; then
+    "$adb" kill-server >/dev/null 2>&1 || :
+    rm -f "$socket_dir/adb.sock"
+    rmdir "$socket_dir"
+  fi
+}
+trap cleanup 0
 
-"$adb" start-server
+if [ -n "$package" ]; then
+  apk_dir=$(mktemp -d /tmp/homelab-apk.XXXXXX)
+  cat >"$apk_dir/app.apk"
+  if [ "$(wc -c <"$apk_dir/app.apk")" -ne "$expected_size" ]; then
+    printf '%s\n' 'Incomplete APK upload.' >&2
+    exit 1
+  fi
+fi
+
+if [ -n "$local_adb" ]; then
+  adb=$local_adb
+else
+  adb="$HOME/.local/libexec/homelab/adb"
+  if [ ! -x "$adb" ]; then
+    printf '%s\n' 'Managed ADB is missing on the NAS. Run the TV deploy command first.' >&2
+    exit 1
+  fi
+  if [ ! -f "$HOME/.android/adbkey" ]; then
+    printf '%s\n' 'The SSH user has no ADB key at ~/.android/adbkey on the NAS.' >&2
+    exit 1
+  fi
+  socket_dir=$(mktemp -d /tmp/homelab-adb.XXXXXX)
+  export ADB_SERVER_SOCKET="localfilesystem:$socket_dir/adb.sock"
+  export ADB_MDNS=1
+  "$adb" start-server
+fi
 if [ -n "$address" ]; then
   "$adb" connect "$address"
   if [ "$("$adb" -s "$address" get-state 2>/dev/null || :)" != device ]; then
@@ -151,6 +217,12 @@ if [ -n "$address" ]; then
     exit 1
   fi
   endpoints=$address
+elif [ -n "$local_adb" ]; then
+  endpoints=$("$adb" devices | awk '$2 == "device" { print $1 }')
+  if [ -z "$endpoints" ]; then
+    printf '%s\n' 'No connected ADB devices. Wake the TV or pass its current Wireless debugging IP:port.' >&2
+    exit 1
+  fi
 else
   # The ADB daemon may need a few seconds to populate its mDNS cache.
   for delay in 2 1 1 1 1 1 1; do
@@ -168,16 +240,17 @@ fi
 
 match=
 while IFS= read -r endpoint; do
-  if [ -z "$address" ]; then
+  [ -n "$endpoint" ] || continue
+  if [ -z "$address" ] && [ -z "$local_adb" ]; then
     "$adb" connect "$endpoint" >/dev/null 2>&1 || continue
   fi
-  model=$("$adb" -s "$endpoint" shell getprop ro.product.device 2>/dev/null | tr -d '\r')
+  model=$("$adb" -s "$endpoint" shell getprop ro.product.device </dev/null 2>/dev/null | tr -d '\r')
   [ "$model" = "$expected_model" ] || continue
-  serial=$("$adb" -s "$endpoint" shell getprop ro.serialno 2>/dev/null | tr -d '\r')
+  serial=$("$adb" -s "$endpoint" shell getprop ro.serialno </dev/null 2>/dev/null | tr -d '\r')
   [ -n "$serial" ] || continue
   [ -z "$expected_serial" ] || [ "$serial" = "$expected_serial" ] || continue
   if [ -n "$match" ] && [ "$serial" != "$matched_serial" ]; then
-    printf '%s\n' 'Multiple Chromecasts responded. Set HOMELAB_TV_SERIAL to select one.' >&2
+    printf 'Multiple devices matched %s. Set HOMELAB_TV_SERIAL to select one.\n' "$tv_name" >&2
     printf 'Responding serials: %s %s\n' "$matched_serial" "$serial" >&2
     exit 1
   fi
@@ -188,12 +261,38 @@ $endpoints
 ENDPOINTS
 
 if [ -z "$match" ]; then
-  printf '%s\n' 'No matching paired Chromecast responded. Check pairing and HOMELAB_TV_SERIAL.' >&2
+  printf 'No paired device matched %s. Check pairing and HOMELAB_TV_SERIAL.\n' "$tv_name" >&2
   exit 1
 fi
-printf 'Chromecast (%s) online at %s, serial %s\n' "$expected_model" "$match" "$matched_serial"
+printf '%s (%s) online at %s, serial %s\n' "$tv_name" "$expected_model" "$match" "$matched_serial"
+
+if [ -n "$package" ]; then
+  installed_version() {
+    "$adb" -s "$match" shell dumpsys package "$package" |
+      awk '/^[[:space:]]+versionCode=[0-9]+/ { sub(/versionCode=/, "", $1); print $1; exit }'
+  }
+  if [ "$(installed_version)" = "$version_code" ]; then
+    printf '%s is already at version code %s.\n' "$package" "$version_code"
+    exit 0
+  fi
+  "$adb" -s "$match" install -r "$apk_dir/app.apk"
+  if [ "$(installed_version)" != "$version_code" ]; then
+    printf 'Could not verify %s at version code %s.\n' "$package" "$version_code" >&2
+    exit 1
+  fi
+  printf 'Installed %s at version code %s.\n' "$package" "$version_code"
+fi
 REMOTE
-}
+)
+  local -a device_args=("${model}" "${serial}" "${address}" "${name}" "${package}" "${version_code}" "${size}" "${local_adb}")
+  if [[ -n "${local_adb}" ]]; then
+    sh -c "${device_script}" homelab-tv "${device_args[@]}" <"${payload}"
+  else
+    remote_command=$(python3 -c 'import shlex, sys; print(shlex.join(sys.argv[1:]))' \
+      sh -c "${device_script}" homelab-tv "${device_args[@]}")
+    ssh "${ssh_options[@]}" "${host}" "${remote_command}" <"${payload}"
+  fi
+)
 
 # The packaged HOMELAB_TOFU_MODULE/HOMELAB_COMPOSE_DIR point into the read-only
 # /nix/store snapshot taken at switch time. When run from a checkout (or with

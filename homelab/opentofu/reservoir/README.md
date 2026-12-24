@@ -19,6 +19,26 @@ homelab tv green-mirror status
 
 If mDNS discovery is empty, wake the TV and open **Settings → System → Developer options → Wireless debugging**. Take the IP address and port from the main Wireless debugging screen and pass it as the final argument to `homelab tv green-mirror status`. The separate pairing dialog shows a different port.
 
+## Xiaomi TV Box S
+
+The Mi Box is named `mi-box-s` in the homelab inventory. Once it is on Reservoir's LAN, open **Pair device with pairing code** on the Mi Box. Run the following from the Mac with the IP and port shown in the pairing dialog. Enter the code at the prompt.
+
+```bash
+ssh -t reservoir '~/.local/libexec/homelab/adb pair <pairing-ip:port>'
+```
+
+Replace `<pairing-ip:port>` with the pairing address before running the command. Then run `homelab tv mi-box-s status` from the checkout. If discovery is empty, pass the address from the main Wireless debugging screen as the final argument. Both TVs use the same ADB installation on Reservoir.
+
+### Install and update Surfboard
+
+```bash
+homelab tv mi-box-s install surfboard
+```
+
+The command downloads the pinned Surfboard TV ARMv7 APK on the Mac, checks its SHA-256, and installs it via Reservoir. It keeps the existing app data and skips installation if that build is already present. To upgrade, update the APK URL, SHA-256, and Android version code in `tvs.mi-box-s.apps.surfboard` in [the inventory](../../inventory.nix), then rerun the command.
+
+On the same LAN as the box, set `HOMELAB_ADB` to the path of the local ADB binary to use the Mac's existing pairing. An optional final `IPv4:port` selects the address from the main Wireless debugging screen. To run the new command before the next Home Manager activation, use `./homelab/scripts/homelab` from the checkout in place of `homelab`.
+
 ## Import a subscription
 
 Open [MetaCubeXD](https://metacubexd.int.yanda.rocks) from the home LAN or tailnet. [Reservoir DSM](https://reservoir.int.yanda.rocks) and MetaCubeXD are both listed under Misc on [the dashboard](https://my.int.yanda.rocks).

@@ -17,7 +17,7 @@ _homelab() {
       ;;
     tv)
       if [ "${COMP_CWORD}" -eq 3 ]; then
-        COMPREPLY=($(compgen -W "status deploy" -- "${cur}"))
+        COMPREPLY=($(compgen -W "status deploy install" -- "${cur}"))
       fi
       ;;
     bump)

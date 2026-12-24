@@ -7,7 +7,7 @@ _homelab() {
     'apply:Apply OpenTofu changes'
     'import:Import an existing object into state'
     'reservoir:Manage Reservoir DSM projects'
-    'tv:Manage a named Chromecast'
+    'tv:Manage a named Android TV device'
     'bump:Update pinned image tags'
     'manifest:Print the homelab manifest JSON'
     'help:Show help'
@@ -26,7 +26,7 @@ _homelab() {
       ;;
     tv)
       if (( CURRENT == 4 )); then
-        _values 'Chromecast command' status deploy
+        _values 'TV command' status deploy install
       fi
       ;;
     bump)

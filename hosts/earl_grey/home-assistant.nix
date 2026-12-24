@@ -283,6 +283,7 @@ in {
       "heos"
       "apple_tv"
       "local_calendar"
+      "androidtv_remote"
       # Discovered from the HomePod (a HomeKit device and Thread border
       # router); without their deps the discovery flows crash.
       "homekit_controller"

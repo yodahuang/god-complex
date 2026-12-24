@@ -19,7 +19,7 @@
 
   app = pkgs.writeShellApplication {
     name = "homelab";
-    runtimeInputs = [pkgs.coreutils pkgs.opentofu pkgs.python3 pkgs.tailscale];
+    runtimeInputs = [pkgs.coreutils pkgs.curl pkgs.opentofu pkgs.python3 pkgs.tailscale];
     text = ''
       # The agenix paths contain a $(...) command substitution, so assign them
       # first: `export VAR=$(...)` trips shellcheck SC2155.
