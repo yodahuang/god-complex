@@ -231,7 +231,7 @@ in {
         plugins = [
           "github.com/caddy-dns/cloudflare@v0.0.0-20250407183951-bbf79111721a"
         ];
-        hash = "sha256-fyCkD41zrC1Xwp4MBmxEysE8JmXDRQvCLLOMUq00Qmg=";
+        hash = "sha256-yn9/LF25YjQ+1hS4NBMF0YycK3pOa/Pq5ypXFk+EJ6M=";
       };
       logFormat = ''
         level INFO
