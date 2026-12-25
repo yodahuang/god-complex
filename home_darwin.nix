@@ -99,6 +99,10 @@ in {
   # (atuin-daemon/src/server.rs) and launchd's KeepAlive.Crashed just retries
   # the same doomed bind forever. Remove the socket before exec'ing so a fresh
   # boot always gets a clean bind.
+  programs.atuin.settings.daemon.socket_path =
+    lib.mkIf (pkgs.stdenv.hostPlatform.isDarwin && config.programs.atuin.daemon.enable)
+    (lib.mkDefault "${config.xdg.dataHome}/atuin/daemon.sock");
+
   launchd.agents.atuin-daemon.config.ProgramArguments = lib.mkIf (pkgs.stdenv.hostPlatform.isDarwin && config.programs.atuin.daemon.enable) (
     lib.mkForce [
       "/bin/sh"

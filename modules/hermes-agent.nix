@@ -6,7 +6,9 @@
   ...
 }: let
   ips = import ../hosts/ips.nix;
-  hermes-package = flake-inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.messaging;
+  hermes-package = flake-inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.hermes-agent.override {
+    extras = ["acp" "mcp" "messaging"];
+  };
   hermes-home = "${config.home.homeDirectory}/.hermes";
   hermes-bin = "${hermes-package}/bin/hermes";
 

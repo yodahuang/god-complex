@@ -28,6 +28,7 @@ deploy --skip-checks .#EarlGrey   # skip flake checks (faster; checks eval all n
 
 # Update flake inputs
 nix flake update
+nix flake update llm-agents  # update just Hermes and Claude Code
 
 # Format all nix files
 alejandra .

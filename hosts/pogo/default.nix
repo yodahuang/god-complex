@@ -1,4 +1,6 @@
-{modulesPath, ...}: {
+{modulesPath, ...}: let
+  profilePath = "/var/lib/pogo-mihomo/config.yaml";
+in {
   imports = [(modulesPath + "/installer/sd-card/sd-image-aarch64.nix")];
 
   networking.hostName = "pogo";
@@ -23,6 +25,16 @@
       PermitRootLogin = "no";
     };
   };
+
+  services.mihomo = {
+    enable = true;
+    tunMode = false;
+    configFile = profilePath;
+  };
+
+  # The Passwall profile contains credentials and is installed over SSH.
+  systemd.tmpfiles.rules = ["d /var/lib/pogo-mihomo 0700 root root -"];
+  systemd.services.mihomo.unitConfig.ConditionPathExists = profilePath;
 
   system.stateVersion = "26.11";
 }

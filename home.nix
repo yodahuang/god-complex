@@ -188,6 +188,7 @@ in {
 
   programs.claude-code = lib.mkIf is_darwin {
     enable = true;
+    package = flake-inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
     enableMcpIntegration = true;
     skills = agent-skills;
   };

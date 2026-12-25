@@ -18,7 +18,7 @@
     nix-vscode-extensions.inputs.nixpkgs.follows = "nixpkgs";
     agenix.url = "github:ryantm/agenix";
     agenix.inputs.nixpkgs.follows = "nixpkgs";
-    hermes-agent.url = "github:NousResearch/hermes-agent";
+    llm-agents.url = "github:numtide/llm-agents.nix";
     deploy-rs.url = "github:serokell/deploy-rs";
     deploy-rs.inputs.nixpkgs.follows = "nixpkgs";
     # chocolate-bar supports the ARM systems used here. Restrict bun2nix's
@@ -45,8 +45,6 @@
     chocolate-bar.inputs.uv2nix.follows = "uv2nix";
     chocolate-bar.inputs.pyproject-build-systems.follows = "pyproject-build-systems";
     chocolate-bar.inputs.bun2nix.inputs.systems.follows = "chocolate-bar-systems";
-    claude-code-nix.url = "github:sadjow/claude-code-nix";
-    claude-code-nix.inputs.nixpkgs.follows = "nixpkgs";
     # Earl Grey builds the Pixiv reader from the private fork's source tree.
     pixiv-viewer = {
       url = "github:yodahuang/pixiv-viewer/79af3e17eeb77170671c0d9cca319e474bb6c59e";
@@ -98,10 +96,7 @@
       enable_hermes ? false,
       ...
     }: {
-      nixpkgs.overlays = [
-        nur.overlays.default
-        inputs.claude-code-nix.overlays.default
-      ];
+      nixpkgs.overlays = [nur.overlays.default];
       home-manager.backupFileExtension = "bak";
       home-manager.useGlobalPkgs = true;
       home-manager.useUserPackages = true;
