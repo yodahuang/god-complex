@@ -11,8 +11,9 @@
   user = config.system.primaryUser;
   home = config.users.users.${user}.home;
 in {
+  # The command option waits for /nix/store before starting the agent at boot.
+  launchd.daemons.beszel-agent.command = lib.escapeShellArg "${pkgs.beszel}/bin/beszel-agent";
   launchd.daemons.beszel-agent.serviceConfig = {
-    ProgramArguments = ["${pkgs.beszel}/bin/beszel-agent"];
     UserName = user;
     RunAtLoad = true;
     KeepAlive = true;
