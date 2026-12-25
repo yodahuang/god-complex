@@ -364,6 +364,21 @@
       };
     }
     {
+      id = "reservoir-jellyfin";
+      name = "Jellyfin";
+      node = "reservoir";
+      port = 8096;
+      caddy = {
+        kind = "reverseProxy";
+        private = true;
+      };
+      dashboard = {
+        category = "Parents' house";
+        icon = "jellyfin.png";
+        subtitle = "Reservoir's media library";
+      };
+    }
+    {
       id = "notifiarr";
       name = "Notifiarr";
       node = "nas";
@@ -468,7 +483,7 @@
       }
       {
         name = "Parents' house";
-        serviceIds = ["reservoir" "metacubexd"];
+        serviceIds = ["reservoir" "metacubexd" "reservoir-jellyfin"];
       }
     ];
   };
