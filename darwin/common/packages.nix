@@ -26,7 +26,6 @@ let
     "dash"
     "pdfsam-basic"
     "prusaslicer"
-    "cursor"
     "zed"
     "ghostty"
     "anki"

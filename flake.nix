@@ -47,7 +47,7 @@
     chocolate-bar.inputs.bun2nix.inputs.systems.follows = "chocolate-bar-systems";
     # Earl Grey builds the Pixiv reader from the private fork's source tree.
     pixiv-viewer = {
-      url = "github:yodahuang/pixiv-viewer/79af3e17eeb77170671c0d9cca319e474bb6c59e";
+      url = "git+ssh://git@github.com/yodahuang/pixiv-viewer?ref=earl-grey-deployed&rev=79af3e17eeb77170671c0d9cca319e474bb6c59e";
       flake = false;
     };
     # The Rig operations UI is a standalone application with its own release
@@ -58,7 +58,7 @@
     };
     # Private source for Earl Grey's static-site service and the shared skill.
     static-sites = {
-      url = "github:yodahuang/static-server/6b51038b45b80dc3918c899017d4749a32a5248a";
+      url = "git+ssh://git@github.com/yodahuang/static-server?ref=main&rev=6b51038b45b80dc3918c899017d4749a32a5248a";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Pinned native CUDA runtime used by the Rig's Dots MeanFlow worker. The

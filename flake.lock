@@ -792,16 +792,17 @@
       "locked": {
         "lastModified": 1798138796,
         "narHash": "sha256-IAJ0iUvSu7I4C895Kkfn5gn+szRydjr6yT2p8yWBd3o=",
-        "owner": "yodahuang",
-        "repo": "pixiv-viewer",
+        "ref": "earl-grey-deployed",
         "rev": "79af3e17eeb77170671c0d9cca319e474bb6c59e",
-        "type": "github"
+        "revCount": 684,
+        "type": "git",
+        "url": "ssh://git@github.com/yodahuang/pixiv-viewer"
       },
       "original": {
-        "owner": "yodahuang",
-        "repo": "pixiv-viewer",
+        "ref": "earl-grey-deployed",
         "rev": "79af3e17eeb77170671c0d9cca319e474bb6c59e",
-        "type": "github"
+        "type": "git",
+        "url": "ssh://git@github.com/yodahuang/pixiv-viewer"
       }
     },
     "pyproject-build-systems": {
@@ -944,16 +945,17 @@
       "locked": {
         "lastModified": 1798099394,
         "narHash": "sha256-LXTU9PxztrS8RKdOAgQiUsb/G2a1UtQvFwBUcBUISAw=",
-        "owner": "yodahuang",
-        "repo": "static-server",
+        "ref": "main",
         "rev": "6b51038b45b80dc3918c899017d4749a32a5248a",
-        "type": "github"
+        "revCount": 1,
+        "type": "git",
+        "url": "ssh://git@github.com/yodahuang/static-server"
       },
       "original": {
-        "owner": "yodahuang",
-        "repo": "static-server",
+        "ref": "main",
         "rev": "6b51038b45b80dc3918c899017d4749a32a5248a",
-        "type": "github"
+        "type": "git",
+        "url": "ssh://git@github.com/yodahuang/static-server"
       }
     },
     "systems": {
