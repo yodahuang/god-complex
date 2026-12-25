@@ -47,11 +47,9 @@
     chocolate-bar.inputs.bun2nix.inputs.systems.follows = "chocolate-bar-systems";
     claude-code-nix.url = "github:sadjow/claude-code-nix";
     claude-code-nix.inputs.nixpkgs.follows = "nixpkgs";
-    # The Pixiv reader source is consumed by the static-site deployment while
-    # it is still developed locally. Keep it as a non-flake input so host
-    # modules can reference the source tree without another application flake.
+    # Earl Grey builds the Pixiv reader from the private fork's source tree.
     pixiv-viewer = {
-      url = "path:/Users/yanda/Projects/pixiv-viewer";
+      url = "github:yodahuang/pixiv-viewer/79af3e17eeb77170671c0d9cca319e474bb6c59e";
       flake = false;
     };
     # The Rig operations UI is a standalone application with its own release
@@ -60,10 +58,9 @@
       url = "path:/Users/yanda/Projects/rig-control-plane";
       flake = false;
     };
-    # Local development input for the filesystem-backed static-sites service.
-    # Replace this with the published repository URL before sharing the flake.
+    # Private source for Earl Grey's static-site service and the shared skill.
     static-sites = {
-      url = "path:/Users/yanda/Documents/ChatGPT/static-server";
+      url = "github:yodahuang/static-server/6b51038b45b80dc3918c899017d4749a32a5248a";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Pinned native CUDA runtime used by the Rig's Dots MeanFlow worker. The
