@@ -1,0 +1,91 @@
+---
+mixed-port: 7890
+bind-address: "*"
+allow-lan: true
+find-process-mode: 'off'
+tun:
+  enable: false
+mode: rule
+proxy-providers:
+  pool:
+    type: http
+    url: @PASS_WALL_URL@/providers/main
+    interval: 3600
+    proxy: DIRECT
+  regional:
+    type: http
+    url: @PASS_WALL_URL@/providers/regional
+    interval: 3600
+    proxy: DIRECT
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+      lazy: true
+proxy-groups:
+- name: Proxy
+  type: select
+  proxies:
+  - 香港 1×
+  - 台湾 1×
+  - 其他 1×
+  - 高速 2–2.5×
+  - 高倍率 3–5×
+  - 全部节点
+- name: 香港 1×
+  filter: "^\\[[a-zA-Z0-9_-]+\\] (高速隧道(1x)?-|专线(1x)?-|((\U0001F1ED\U0001F1F0) )?[ESN]-)?香港[0-9]*(\\(1x\\))?$"
+  use:
+  - regional
+  empty-fallback: REJECT
+  type: url-test
+  url: https://www.gstatic.com/generate_204
+  interval: 300
+  tolerance: 60
+  lazy: true
+- name: 台湾 1×
+  filter: "^\\[[a-zA-Z0-9_-]+\\] (高速隧道(1x)?-|专线(1x)?-|((\U0001F1F9\U0001F1FC) )?[ESN]-)?台湾[0-9]*(\\(1x\\))?$"
+  use:
+  - regional
+  empty-fallback: REJECT
+  type: url-test
+  url: https://www.gstatic.com/generate_204
+  interval: 300
+  tolerance: 60
+  lazy: true
+- name: 其他 1×
+  filter: "^\\[[a-zA-Z0-9_-]+\\] (高速隧道(1x)?-|专线(1x)?-|((\U0001F1EF\U0001F1F5|\U0001F1FA\U0001F1F8|\U0001F1F8\U0001F1EC|\U0001F1EC\U0001F1E7|\U0001F1F0\U0001F1F7|\U0001F1E9\U0001F1EA|\U0001F1E7\U0001F1F7|\U0001F1F9\U0001F1F7|\U0001F1EE\U0001F1F3|\U0001F1F2\U0001F1FE|\U0001F1F9\U0001F1ED|\U0001F1FA\U0001F1E6|\U0001F1E6\U0001F1FA)
+    )?[ESN]-)?(日本|美国|新加坡|英国|韩国|德国|巴西|土耳其|印度|马来西亚|泰国|乌克兰|澳洲)[0-9]*(\\(1x\\))?$"
+  use:
+  - pool
+  empty-fallback: REJECT
+  type: select
+- name: 高速 2–2.5×
+  filter: "(专线|高速隧道|\\()2(\\.5)?x"
+  use:
+  - pool
+  empty-fallback: REJECT
+  type: select
+- name: 高倍率 3–5×
+  filter: "(专线|高速隧道|\\()[35]x"
+  use:
+  - pool
+  empty-fallback: REJECT
+  type: select
+- name: 全部节点
+  filter: ".*"
+  use:
+  - pool
+  empty-fallback: REJECT
+  type: select
+rules:
+- DOMAIN-SUFFIX,local,DIRECT
+- DOMAIN-SUFFIX,lan,DIRECT
+- IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+- IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+- IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+- IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+- IP-CIDR6,::1/128,DIRECT,no-resolve
+- IP-CIDR6,fc00::/7,DIRECT,no-resolve
+- DOMAIN-SUFFIX,cn,DIRECT
+- GEOIP,CN,DIRECT
+- MATCH,Proxy

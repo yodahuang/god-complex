@@ -191,6 +191,7 @@
       modules = [
         ./hosts/pogo/default.nix
         ./nixos/tailscale.nix
+        agenix.nixosModules.default
       ];
     };
 
@@ -268,6 +269,7 @@
         modules = [
           ({lib, ...}: {
             services.openssh.openFirewall = lib.mkForce true;
+            services.mihomo.enable = lib.mkForce false;
           })
         ];
       }).config.system.build.sdImage;

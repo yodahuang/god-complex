@@ -364,6 +364,23 @@
       };
     }
     {
+      id = "pogo-metacubexd";
+      name = "Pogo Proxy";
+      node = "pogo";
+      # Mihomo's external controller; the dashboard is its bundled /ui/.
+      port = 9090;
+      caddy = {
+        kind = "reverseProxy";
+        private = true;
+      };
+      dashboard = {
+        category = "Parents' house";
+        iconPath = "/ui/apple-touch-icon-180x180.png";
+        subtitle = "Pogo's Mihomo dashboard";
+        path = "/ui/";
+      };
+    }
+    {
       id = "reservoir-jellyfin";
       name = "Jellyfin";
       node = "reservoir";
@@ -483,7 +500,7 @@
       }
       {
         name = "Parents' house";
-        serviceIds = ["reservoir" "metacubexd" "reservoir-jellyfin"];
+        serviceIds = ["reservoir" "metacubexd" "pogo-metacubexd" "reservoir-jellyfin"];
       }
     ];
   };

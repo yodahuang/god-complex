@@ -14,8 +14,9 @@ Commands:
   import <addr> <id>  Adopt an existing object into OpenTofu state
   reservoir <cmd>     Manage Reservoir's DSM projects (plan, apply, import)
   tv <name> <cmd>     Manage Android TV (status, deploy, install <app>)
-  pogo deploy [--proxy URL | --via-reservoir] [deploy options]
+  pogo deploy [--proxy URL | --via-pogo | --via-reservoir] [deploy options]
                       Deploy Pogo with optional proxying for Nix downloads
+                      (--via-pogo uses Pogo's own Mihomo; it must already run)
   bump [--dry-run]    Update pinned image tags in compose/*.yaml
   manifest            Print the generated homelab manifest JSON
   help                Show this help
@@ -298,7 +299,7 @@ REMOTE
 
 pogo_deploy() (
   if [[ ${1:-} != deploy || -z ${HOMELAB_REPO:-} ]]; then
-    printf '%s\n' 'From the checkout, run homelab pogo deploy [--proxy URL | --via-reservoir] [deploy options].' >&2
+    printf '%s\n' 'From the checkout, run homelab pogo deploy [--proxy URL | --via-pogo | --via-reservoir] [deploy options].' >&2
     return 64
   fi
   shift
@@ -315,6 +316,10 @@ pogo_deploy() (
         return 64
       fi
       shift 2 ;;
+    --via-pogo)
+      # Pogo's Mihomo mixed port (hosts/pogo/mihomo-profile.yaml).
+      proxy=http://127.0.0.1:7890
+      shift ;;
     --via-reservoir) shift ;;
     *) exec deploy "${HOMELAB_REPO}#Pogo" "$@" ;;
   esac
