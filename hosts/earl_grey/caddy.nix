@@ -19,6 +19,24 @@
         hash = "sha256-aHP799TLuaOWBAlN2NgE620jHmPs9W5cKXqukDWO/4E=";
       };
     }
+    # Homer registered a service worker that keeps serving its cached shell
+    # (which then 404s on /assets/config.yml). Browsers re-fetch /sw.js on
+    # navigation; this replacement clears its caches, unregisters itself and
+    # reloads open tabs so they get Homepage.
+    {
+      name = "sw.js";
+      path = pkgs.writeText "homer-sw-killswitch.js" ''
+        self.addEventListener("install", () => self.skipWaiting());
+        self.addEventListener("activate", (event) => {
+          event.waitUntil((async () => {
+            await Promise.all((await caches.keys()).map((key) => caches.delete(key)));
+            await self.registration.unregister();
+            const clients = await self.clients.matchAll({type: "window"});
+            clients.forEach((client) => client.navigate(client.url));
+          })());
+        });
+      '';
+    }
   ];
 
   pagesConfig = ''
@@ -115,6 +133,11 @@
     then ''
       handle /wallpaper.jpg {
         header Cache-Control "public, max-age=86400"
+        root * ${dashboardAssets}
+        file_server
+      }
+      handle /sw.js {
+        header Cache-Control "no-cache"
         root * ${dashboardAssets}
         file_server
       }
